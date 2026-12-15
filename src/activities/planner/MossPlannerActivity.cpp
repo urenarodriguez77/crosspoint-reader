@@ -93,7 +93,7 @@ void MossPlannerActivity::openEditor(const int index) {
   const bool adding = index < 0;
   std::string initial = adding ? std::string() : tasks[index].text;
   auto editor = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, adding ? "New task" : "Edit task",
-                                                          std::move(initial), MossTaskStore::MAX_TEXT, InputType::Text);
+                                                         std::move(initial), MossTaskStore::MAX_TEXT, InputType::Text);
   if (!editor) {
     LOG_ERR("MOSS", "OOM: keyboard");
     return;
