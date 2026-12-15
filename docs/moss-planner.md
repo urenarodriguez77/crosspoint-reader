@@ -1,0 +1,50 @@
+# Moss planner (fork feature)
+
+Moss is a simple task planner for the Xteink X4 Pro, added in this fork.
+It is not part of upstream CrossPoint.
+
+## Step 1: today's task list
+
+Open **Home → Moss planner** (first item on the Home menu with the
+default Lyra or Classic theme; not shown with the Cover Grid theme yet).
+
+| Action | Touch | Buttons |
+| --- | --- | --- |
+| Check / uncheck a task | Tap the task | Up/Down, then Select |
+| Add a task | Tap **+ Add task** | Select **+ Add task** |
+| Edit a task | Long-press the task | (touch only for now) |
+| Delete a task | Swipe the task sideways, tap Delete | (touch only for now) |
+| Leave | — | Back |
+
+The header shows progress, for example `Moss  2/5 done`.
+
+## Where tasks are stored
+
+Tasks are saved on the SD card in `/moss/tasks.txt` after every change.
+It is plain text, so you can also edit it on a computer (or with
+File Transfer in the browser):
+
+```
+[ ] Take meds
+[x] Reply to Sam
+[ ] 20 min tidy
+```
+
+Lines starting with `- ` or with no box are read as open tasks. Up to 64
+tasks, 120 characters each.
+
+## Build and flash
+
+```bash
+pio run -e x4pro-gh_release
+# firmware: .pio/build/x4pro-gh_release/firmware.bin
+```
+
+Flash with the web installer at https://crosspointreader.com/#flash-tools
+(select Xteink X4Pro, then "Custom .bin"), or over USB:
+
+```bash
+esptool.py --chip esp32s3 --port /dev/ttyACM0 --baud 921600 write_flash 0x10000 firmware.bin
+```
+
+To go back, flash an official CrossPoint release the same way.
