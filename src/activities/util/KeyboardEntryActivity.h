@@ -32,6 +32,7 @@ class KeyboardEntryActivity : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   bool preventAutoSleep() override { return true; }
+  bool takesBluetoothTyping() const override { return true; }
 
  private:
   std::string title;
@@ -131,6 +132,8 @@ class KeyboardEntryActivity : public Activity {
   bool activateValue(int16_t value, bool longPress);
   bool clearAllOrAltOnSelected();
 
+  // Applies keys from a linked Bluetooth keyboard. Returns true when the activity finished.
+  bool handleBluetoothTyping();
   void insertUtf8(const char* out);
   bool backspaceUtf8();
   static size_t utf8Prev(const std::string& s, size_t pos);

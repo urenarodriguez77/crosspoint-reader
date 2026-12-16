@@ -166,8 +166,13 @@ void ActivityManager::loop() {
   while (pendingAction != PendingAction::None) {
     // The page turner's radio gives its heap back before the next screen allocates. Its teardown
     // can span loop passes and runs outside the render lock.
-    if (pendingAction != PendingAction::ReplaceForSleep &&
-        !bleturner::beforeScreenChange(0, pendingActivity && pendingActivity->isReaderActivity())) {
+    // A typing screen keeps the radio like a book does, so a linked keyboard stays linked.
+    const Activity* next = pendingActivity ? pendingActivity.get()
+                           : pendingAction == PendingAction::Pop && !stackActivities.empty()
+                               ? stackActivities.back().get()
+                               : nullptr;
+    const bool nextKeepsRadio = next && (next->isReaderActivity() || next->takesBluetoothTyping());
+    if (pendingAction != PendingAction::ReplaceForSleep && !bleturner::beforeScreenChange(0, nextKeepsRadio)) {
       return;
     }
     if (pendingAction == PendingAction::Pop) {
@@ -457,6 +462,10 @@ bool ActivityManager::remoteClick(const RemoteButton button) {
 bool ActivityManager::isForegroundHomeShown() const {
   return pendingAction == PendingAction::None && currentActivity && currentActivity->name == "Home" &&
          paintedVisit.load(std::memory_order_acquire) == screenVisit;
+}
+
+bool ActivityManager::isForegroundTextEntry() const {
+  return pendingAction == PendingAction::None && currentActivity && currentActivity->takesBluetoothTyping();
 }
 
 bool ActivityManager::remoteShortcut(const bool readerMenu) {

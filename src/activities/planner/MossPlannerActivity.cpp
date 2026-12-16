@@ -1,5 +1,6 @@
 #include "MossPlannerActivity.h"
 
+#include <BlePageTurner.h>
 #include <GfxRenderer.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -88,10 +89,35 @@ void MossPlannerActivity::onRowLongPress(const int index) {
   openEditor(index);
 }
 
-// index -1 adds a new task; otherwise edits that task's text.
-void MossPlannerActivity::openEditor(const int index) {
+bool MossPlannerActivity::handleCustomInput() {
+  bleturner::TypedKey key;
+  while (bleturner::popTypedKey(key)) {
+    using S = bleturner::TypedSpecial;
+    if (key.ch != 0 && key.ch != ' ') {
+      app.clearTapFlash();
+      openEditor(-1, std::string(1, key.ch));
+      return true;
+    }
+    const int count = listCount();
+    if (count == 0) continue;
+    if (key.special == S::Up) {
+      moveSelectionTo((nav.selected + count - 1) % count);
+      requestUpdate();
+    } else if (key.special == S::Down) {
+      moveSelectionTo((nav.selected + 1) % count);
+      requestUpdate();
+    } else if (key.special == S::Enter || key.ch == ' ') {
+      activateIndex(nav.selected);
+      return true;
+    }
+  }
+  return false;
+}
+
+// index -1 adds a new task (starting with `initial`); otherwise edits that task's text.
+void MossPlannerActivity::openEditor(const int index, std::string initial) {
   const bool adding = index < 0;
-  std::string initial = adding ? std::string() : tasks[index].text;
+  if (!adding) initial = tasks[index].text;
   auto editor = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, adding ? "New task" : "Edit task",
                                                          std::move(initial), MossTaskStore::MAX_TEXT, InputType::Text);
   if (!editor) {

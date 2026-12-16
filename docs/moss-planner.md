@@ -18,6 +18,29 @@ default Lyra or Classic theme; not shown with the Cover Grid theme yet).
 
 The header shows progress, for example `Moss  2/5 done`.
 
+## Bluetooth keyboard
+
+Pair the keyboard once in **Settings → Bluetooth Page Turner** and keep
+it turned on (it is the same radio). The radio then stays up on Home,
+in Moss and on the typing screen, so the keyboard stays linked.
+
+| On the task list | Key |
+| --- | --- |
+| Start a new task | Just start typing |
+| Move | Up / Down arrows |
+| Check / uncheck | Enter or Space |
+
+| On the typing screen | Key |
+| --- | --- |
+| Type | Letters, numbers, symbols |
+| Save | Enter |
+| Cancel | Esc |
+| Delete | Backspace / Delete |
+| Move cursor | Left / Right / Home / End |
+
+After the device wakes, the keyboard may take a few seconds to
+reconnect. Keys pressed before that are not seen.
+
 ## Where tasks are stored
 
 Tasks are saved on the SD card in `/moss/tasks.txt` after every change.

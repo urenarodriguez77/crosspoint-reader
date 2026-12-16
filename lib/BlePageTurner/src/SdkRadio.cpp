@@ -70,6 +70,8 @@ bool popKey(KeyPress& out) {
   out.keycode = ev.keycode;
   out.mods = ev.mods;
   out.pressed = ev.pressed;
+  out.ch = ev.ch;
+  out.special = static_cast<uint8_t>(ev.special);
   return true;
 }
 

@@ -5,7 +5,7 @@
 #include "MossTaskStore.h"
 #include "activities/UiListActivity.h"
 
-// Moss planner, step 1: today's task list. Tap (or Select) a task to check it
+// Moss planner: today's task list. Tap (or Select) a task to check it
 // off, tap "+ Add task" to type a new one, long-press a task to edit it, and
 // swipe a task sideways to delete it. Tasks live in /moss/tasks.txt.
 class MossPlannerActivity final : public UiListActivity {
@@ -21,13 +21,16 @@ class MossPlannerActivity final : public UiListActivity {
   void onRowLongPress(int index) override;
   const char* headerTitle() const override { return headerText; }
   void onBackButton() override;
+  bool takesBluetoothTyping() const override { return true; }
+  // Bluetooth keyboard: arrows move, Enter checks off, typing starts a new task.
+  bool handleCustomInput() override;
 #if FREEINK_CAP_TOUCH
   bool canSwipeDelete(int index) const override { return index >= 0 && index < static_cast<int>(tasks.size()); }
   void swipeDelete(int index) override;
 #endif
 
   bool isAddRow(int index) const { return index == static_cast<int>(tasks.size()); }
-  void openEditor(int index);
+  void openEditor(int index, std::string initial = {});
   void persistAndRefresh();
   void rebuildRows();
 

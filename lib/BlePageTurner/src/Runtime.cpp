@@ -417,7 +417,8 @@ bool tick(const Scene& s) {
 
   const bool reader = s.where == Where::Reader;
   // S3 profile: Home may start the radio too, once its first frame is up and a remote is chosen.
-  const bool home = s.where == Where::Home && activeProfile().homeStartLargest != 0;
+  const bool typing = s.where == Where::TextEntry && activeProfile().homeStartLargest != 0;
+  const bool home = (s.where == Where::Home || typing) && activeProfile().homeStartLargest != 0;
   if (!(reader || home) || !config->enabled || s.visit != visit.id) {
     // A build hold belongs to one book visit; the next visit may start the radio again.
     if (s.visit != visit.id) heldForBuild.store(false, std::memory_order_relaxed);
@@ -526,7 +527,8 @@ bool tick(const Scene& s) {
     if (home && !attemptInFlight.load(std::memory_order_acquire) && port::running()) {
       armReconnectOnce();
       port::poll();
-      drainRemote();
+      // A typing screen takes the keys itself (popTypedKey).
+      if (!typing) drainRemote();
     }
   }
 
@@ -550,6 +552,22 @@ bool tick(const Scene& s) {
     host->restartIntoBook();
   }
   return acted;
+}
+
+bool popTypedKey(TypedKey& out) {
+  if (lastScene.where != Where::TextEntry || !port::running() || attemptInFlight.load(std::memory_order_acquire)) {
+    return false;
+  }
+  port::KeyPress key;
+  while (port::popKey(key)) {
+    if (!key.pressed) continue;
+    if (key.ch == 0 && key.special == 0) continue;
+    out.ch = key.ch;
+    out.special = static_cast<TypedSpecial>(key.special);
+    out.mods = key.mods;
+    return true;
+  }
+  return false;
 }
 
 bool beforeScreenChange(const uint32_t endTimeoutMs, const bool nextIsReader) {
