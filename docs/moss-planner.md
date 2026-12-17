@@ -46,9 +46,25 @@ reconnect. Keys pressed before that are not seen.
 The last row of the task list, **Writing**, opens your pages (or press
 Tab on the keyboard). Pick **+ New page** or an existing page.
 
-The page shows only your text in a large font. The line you are typing
-stays a little below the middle of the screen, like a typewriter. At the
-bottom you see the word count and "saved".
+Moss turns the screen sideways (landscape) while it is open and back to
+portrait when you leave. To turn it the other way round, set the reader's
+orientation to "landscape counter-clockwise" in Settings.
+
+The line you are typing sits on a black rule in the middle of the screen.
+When you start a new line, the older lines move up and fade to gray: the
+nearest three a little, older ones more. At the bottom you see the word
+count and "saved".
+
+Basic Markdown is shown as you type. The marks stay on the page:
+
+| You type | You see |
+| --- | --- |
+| `# Title` | Large bold heading |
+| `## Section` | Bold heading |
+| `**bold**` | **bold** |
+| `*italic*` or `_italic_` | *italic* |
+| `- item` or `1. item` | List item; wrapped lines line up after the marker |
+| `> quote` | Italic quote |
 
 | Key | What it does |
 | --- | --- |

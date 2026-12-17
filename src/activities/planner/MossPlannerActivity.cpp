@@ -8,6 +8,7 @@
 #include <cstdio>
 
 #include "MappedInputManager.h"
+#include "MossOrientation.h"
 #include "MossWriterListActivity.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -23,6 +24,7 @@ MossPlannerActivity::MossPlannerActivity(GfxRenderer& renderer, MappedInputManag
     : UiListActivity("MossPlanner", renderer, mappedInput, /*wantsTouchLongPress=*/true) {}
 
 void MossPlannerActivity::onEnter() {
+  MossOrientation::enter(renderer);
   UiListActivity::onEnter();
   MossTaskStore::load(tasks);
   rebuildRows();
@@ -34,6 +36,11 @@ void MossPlannerActivity::onEnter() {
       break;
     }
   }
+}
+
+void MossPlannerActivity::onExit() {
+  UiListActivity::onExit();
+  MossOrientation::leave(renderer);
 }
 
 void MossPlannerActivity::rebuildRows() {

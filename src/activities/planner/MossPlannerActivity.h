@@ -13,6 +13,7 @@ class MossPlannerActivity final : public UiListActivity {
   MossPlannerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
 
   void onEnter() override;
+  void onExit() override;
 
  private:
   int listCount() const override { return static_cast<int>(rowItems.size()); }
