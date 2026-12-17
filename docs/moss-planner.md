@@ -46,9 +46,11 @@ never changes Moss.
 You set it up once (about 10 minutes; full steps are in the Drive doc
 "Moss – Google backup setup"):
 
-1. In Google Cloud, make a project, enable the Drive API, publish the
-   sign-in screen ("In production"), and create an OAuth client of type
-   **TVs and Limited Input devices**.
+1. In Google Cloud, make a project, enable the Drive API, add yourself as
+   a test user of the sign-in screen, and create an OAuth client of type
+   **TVs and Limited Input devices**. ("Publish app" is often grayed out
+   for personal apps; in Testing, Google ends the sign-in after 7 days and
+   Moss asks you to sign in again.)
 2. Put `/moss/google.json` on the SD card:
    `{"client_id": "...", "client_secret": "..."}`
 3. In Moss: **Google backup** > **Sign in to Google**, then type the code

@@ -182,10 +182,18 @@ bool refreshAccess(Google& g, const Config& cfg, std::string& access, std::strin
                                   {"grant_type", "refresh_token"}}),
                             "application/x-www-form-urlencoded");
   JsonDocument doc;
-  if (status == 200 && !deserializeJson(doc, g.body())) access = doc["access_token"] | "";
+  const bool parsed = !deserializeJson(doc, g.body());
+  if (status == 200 && parsed) access = doc["access_token"] | "";
   if (access.empty()) {
-    error = describe(status, g.body());
-    if (status == 400 || status == 401) error += " Sign in again.";
+    const std::string reason = doc["error"] | "";
+    if (reason == "invalid_grant") {
+      // Google ended the sign-in (every 7 days while the app is in Testing).
+      // Forget it so the screen offers "Sign in to Google" again.
+      Storage.remove(TOKEN_PATH);
+      error = "Google ended the sign-in. Sign in again.";
+    } else {
+      error = describe(status, g.body());
+    }
     return false;
   }
   return true;
