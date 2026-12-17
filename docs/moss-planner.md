@@ -48,12 +48,12 @@ Tab on the keyboard). Pick **+ New page** or an existing page.
 
 Moss turns the screen sideways (landscape) while it is open and back to
 portrait when you leave. To turn it the other way round, set the reader's
-orientation to "landscape counter-clockwise" in Settings.
+orientation to "landscape clockwise" in Settings.
 
-The line you are typing sits on a black rule in the middle of the screen.
-When you start a new line, the older lines move up and fade to gray: the
-nearest three a little, older ones more. At the bottom you see the word
-count and "saved".
+The line with the cursor sits on a black rule in the middle of the
+screen. The sentence you are in is black; the sentences before and after
+it are gray. A sentence turns gray when you type the first letter of the
+next one. At the bottom you see the word count and "saved".
 
 Basic Markdown is shown as you type. The marks stay on the page:
 
@@ -70,7 +70,10 @@ Basic Markdown is shown as you type. The marks stay on the page:
 | --- | --- |
 | Letters, numbers, symbols | Type |
 | Enter | New paragraph (also saves) |
-| Backspace | Delete the last character |
+| Backspace / Delete | Delete before / after the cursor |
+| Arrow keys | Move the cursor; the line you move to comes to the middle |
+| Home / End | Start / end of the paragraph |
+| Page Up / Page Down | Move six lines |
 | Tab | Four spaces |
 | Esc or the Back button | Save and leave |
 
@@ -78,9 +81,6 @@ Pages also save 15 seconds after you stop typing. They are plain
 Markdown files in `/moss/writing/` (`page-001.md`, `page-002.md`, ...),
 so you can open them on a computer. The list shows each page's first
 line as its title. Up to 99 pages, 64 KB each.
-
-You type at the end of the page; moving the cursor back into the text is
-not supported yet.
 
 ## Where tasks are stored
 

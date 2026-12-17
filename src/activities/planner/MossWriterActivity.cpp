@@ -6,11 +6,14 @@
 #include <Logging.h>
 
 #include <algorithm>
+#include <climits>
 #include <cstdio>
+#include <cstdlib>
 
 #include "MappedInputManager.h"
 #include "MossMarkdown.h"
 #include "MossPages.h"
+#include "MossText.h"
 #include "activities/RenderLock.h"
 #include "fontIds.h"
 
@@ -22,13 +25,15 @@ constexpr int TOP_MARGIN = 12;
 // About 70 characters: comfortable line length on the wide screen.
 constexpr int MAX_COLUMN = 620;
 constexpr int PARA_GAP = 8;
-// This many lines above the typing line fade a little; older ones fade more.
-constexpr int NEAR_LINES = 3;
 constexpr unsigned long AUTOSAVE_MS = 15000;
 // Fast refreshes leave ghosting on e-ink; a half refresh every so often cleans it.
 constexpr int CLEAN_EVERY = 40;
-// Only this much text before the cursor is laid out: more than the upper half holds.
-constexpr size_t TAIL_BYTES = 2000;
+// Text laid out on each side of the cursor: more than half a screen holds.
+constexpr size_t WINDOW_BYTES = 1500;
+// Page Up and Page Down move the cursor this many lines.
+constexpr int PAGE_LINES = 6;
+// Space under the black rule before the next line.
+constexpr int RULE_GAP = 10;
 
 int countWords(const std::string& s) {
   int words = 0;
@@ -48,6 +53,7 @@ MossWriterActivity::MossWriterActivity(GfxRenderer& renderer, MappedInputManager
 void MossWriterActivity::onEnter() {
   Activity::onEnter();
   loadFailed = !MossPages::load(path, text);
+  cursor = text.size();
   wordCount = countWords(text);
   rendersSinceClean = CLEAN_EVERY;  // first paint is a clean one
   requestUpdate();
@@ -75,7 +81,8 @@ void MossWriterActivity::loop() {
   }
 
   bleturner::TypedKey key;
-  bool changed = false;
+  bool edited = false;
+  bool moved = false;
   while (bleturner::popTypedKey(key)) {
     using S = bleturner::TypedSpecial;
     if (key.special == S::Escape) {
@@ -84,36 +91,63 @@ void MossWriterActivity::loop() {
     }
     if (loadFailed) continue;  // never overwrite a page we could not read
     RenderLock lock(*this);
+    const bool room = text.size() < MossPages::MAX_BYTES - 4;
+    if (key.special != S::Up && key.special != S::Down) goalX = -1;
     if (key.ch != 0) {
-      if (text.size() < MossPages::MAX_BYTES - 1) {
-        text.push_back(key.ch);
-        changed = true;
+      if (room) {
+        text.insert(cursor, 1, key.ch);
+        ++cursor;
+        edited = true;
       }
     } else if (key.special == S::Enter) {
-      if (text.size() < MossPages::MAX_BYTES - 1) {
-        text.push_back('\n');
-        changed = true;
+      if (room) {
+        text.insert(cursor, 1, '\n');
+        ++cursor;
         dirty = true;
         lock.unlock();
         saveNow();  // a paragraph is a natural save point
-        continue;
+        edited = true;
       }
     } else if (key.special == S::Tab) {
-      text.append("    ");
-      changed = true;
-    } else if (key.special == S::Backspace && !text.empty()) {
-      size_t cut = text.size() - 1;
-      while (cut > 0 && (static_cast<uint8_t>(text[cut]) & 0xC0) == 0x80) --cut;
-      text.erase(cut);
-      changed = true;
+      if (room) {
+        text.insert(cursor, "    ");
+        cursor += 4;
+        edited = true;
+      }
+    } else if (key.special == S::Backspace && cursor > 0) {
+      const size_t from = MossText::prevChar(text, cursor);
+      text.erase(from, cursor - from);
+      cursor = from;
+      edited = true;
+    } else if (key.special == S::Delete && cursor < text.size()) {
+      text.erase(cursor, MossText::nextChar(text, cursor) - cursor);
+      edited = true;
+    } else if (key.special == S::Left) {
+      cursor = MossText::prevChar(text, cursor);
+      moved = true;
+    } else if (key.special == S::Right) {
+      cursor = MossText::nextChar(text, cursor);
+      moved = true;
+    } else if (key.special == S::Up || key.special == S::Down) {
+      moveVertical(key.special == S::Up ? -1 : 1);
+      moved = true;
+    } else if (key.special == S::Home) {
+      while (cursor > 0 && text[cursor - 1] != '\n') --cursor;
+      moved = true;
+    } else if (key.special == S::End) {
+      while (cursor < text.size() && text[cursor] != '\n') ++cursor;
+      moved = true;
+    } else if (key.special == S::PageUp || key.special == S::PageDown) {
+      for (int i = 0; i < PAGE_LINES; ++i) moveVertical(key.special == S::PageUp ? -1 : 1);
+      moved = true;
     }
   }
-  if (changed) {
+  if (edited) {
     dirty = true;
     lastEditMs = millis();
     wordCount = countWords(text);
-    requestUpdate();
   }
+  if (edited || moved) requestUpdate();
   if (dirty && millis() - lastEditMs >= AUTOSAVE_MS) saveNow();
 }
 
@@ -138,21 +172,20 @@ size_t nextCodepoint(const std::string& s, size_t i) {
 }
 }  // namespace
 
-void MossWriterActivity::layoutTail(const int maxWidth, std::vector<Line>& lines) const {
-  lines.clear();
-  // Start the layout at a paragraph boundary, so Markdown state starts clean.
-  size_t pos = 0;
-  if (text.size() > TAIL_BYTES) {
-    pos = text.size() - TAIL_BYTES;
-    const size_t para = text.find('\n', pos);
-    if (para != std::string::npos) {
-      pos = para + 1;
-    } else {
-      const size_t space = text.find(' ', pos);
-      pos = space == std::string::npos ? pos : space + 1;
-    }
-  }
+size_t MossWriterActivity::windowStart() const {
+  // Lay out from a paragraph start, so Markdown state starts clean.
+  if (cursor <= WINDOW_BYTES) return 0;
+  const size_t from = cursor - WINDOW_BYTES;
+  const size_t para = text.find('\n', from);
+  if (para != std::string::npos && para < cursor) return para + 1;
+  const size_t space = text.find(' ', from);
+  return space != std::string::npos && space < cursor ? space + 1 : from;
+}
 
+void MossWriterActivity::layoutRange(const size_t from, const size_t to, const int maxWidth,
+                                     std::vector<Line>& lines) const {
+  lines.clear();
+  size_t pos = from;
   std::string word;
   while (true) {
     const size_t nl = text.find('\n', pos);
@@ -183,6 +216,7 @@ void MossWriterActivity::layoutTail(const int maxWidth, std::vector<Line>& lines
         // Wrap before this word; the space at the break is not drawn.
         line.len = i - 1 - line.start;
         lines.push_back(line);
+        if (i > to) return;
         line = Line{i, 0, static_cast<int16_t>(hang), block, stateBefore, false};
         state = stateBefore;
         continue;  // measure the word again on the new line
@@ -198,6 +232,7 @@ void MossWriterActivity::layoutTail(const int maxWidth, std::vector<Line>& lines
         }
         line.len = cut - line.start;
         lines.push_back(line);
+        if (cut > to) return;
         uint8_t afterPart = stateBefore;
         MossMarkdown::wordStyle(std::string_view(text).substr(i, cut - i), afterPart);
         line = Line{cut, 0, static_cast<int16_t>(hang), block, afterPart, false};
@@ -215,12 +250,13 @@ void MossWriterActivity::layoutTail(const int maxWidth, std::vector<Line>& lines
     }
     line.len = paraEnd - line.start;
     lines.push_back(line);
-    if (nl == std::string::npos) break;
+    if (nl == std::string::npos || nl + 1 > to) break;
     pos = nl + 1;
   }
 }
 
-int MossWriterActivity::drawLine(const Line& line, int x, const int y) const {
+template <typename F>
+void MossWriterActivity::eachWord(const Line& line, int x, F&& visit) const {
   const int font = fontFor(line.block);
   uint8_t state = line.inlineState;
   std::string word;
@@ -231,58 +267,136 @@ int MossWriterActivity::drawLine(const Line& line, int x, const int y) const {
     while (wordEnd < end && text[wordEnd] != ' ') ++wordEnd;
     word.assign(text, i, wordEnd - i);
     const auto style = styleFor(line.block, MossMarkdown::wordStyle(word, state));
-    if (!word.empty()) {
-      renderer.drawText(font, x, y, word.c_str(), true, style);
-      x += renderer.getTextWidth(font, word.c_str(), style);
-    }
+    const int w = word.empty() ? 0 : renderer.getTextWidth(font, word.c_str(), style);
+    visit(i, wordEnd, x, w, font, style, word);
+    x += w;
     if (wordEnd >= end) break;
     x += renderer.getSpaceWidth(font, style);
     i = wordEnd + 1;
   }
-  return x;
 }
 
-void MossWriterActivity::fade(const int x, const int y, const int w, const int h, const int level) const {
-  // Whitening part of the ink in a fixed pattern reads as gray on e-ink and
+int MossWriterActivity::xInLine(const Line& line, const int x0, const size_t pos) const {
+  int found = x0;
+  eachWord(line, x0,
+           [&](size_t from, size_t to, int x, int w, int font, EpdFontFamily::Style style, const std::string& word) {
+             if (pos < from || pos > to) return;
+             if (pos == to) {
+               found = x + w;
+             } else if (pos == from) {
+               found = x;
+             } else {
+               const std::string part = word.substr(0, pos - from);
+               found = x + renderer.getTextWidth(font, part.c_str(), style);
+             }
+           });
+  return found;
+}
+
+size_t MossWriterActivity::posAtX(const Line& line, const int x0, const int target) const {
+  size_t best = line.start;
+  int bestDist = INT_MAX;
+  eachWord(line, x0,
+           [&](size_t from, size_t to, int x, int, int font, EpdFontFamily::Style style, const std::string& word) {
+             for (size_t p = from;; p = MossText::nextChar(text, p)) {
+               int px = x;
+               if (p > from) {
+                 const std::string part = word.substr(0, p - from);
+                 px += renderer.getTextWidth(font, part.c_str(), style);
+               }
+               const int dist = std::abs(px - target);
+               if (dist < bestDist) {
+                 bestDist = dist;
+                 best = p;
+               }
+               if (p >= to) break;
+             }
+           });
+  return best;
+}
+
+int MossWriterActivity::columnWidth() const { return std::min(renderer.getScreenWidth() - 2 * MARGIN_X, MAX_COLUMN); }
+
+int MossWriterActivity::cursorLine(const std::vector<Line>& lines) const {
+  int k = 0;
+  for (int i = 0; i < static_cast<int>(lines.size()); ++i) {
+    if (lines[i].start <= cursor) k = i;
+  }
+  return k;
+}
+
+void MossWriterActivity::moveVertical(const int dir) {
+  std::vector<Line> lines;
+  layoutRange(windowStart(), cursor + WINDOW_BYTES, columnWidth(), lines);
+  const int k = cursorLine(lines);
+  if (goalX < 0) goalX = xInLine(lines[k], lines[k].indent, cursor);
+  const int target = k + dir;
+  if (target < 0) {
+    cursor = lines[0].start;
+  } else if (target >= static_cast<int>(lines.size())) {
+    cursor = lines.back().start + lines.back().len;
+  } else {
+    cursor = posAtX(lines[target], lines[target].indent, goalX);
+  }
+}
+
+void MossWriterActivity::fade(const int x, const int y, const int w, const int h) const {
+  // Whitening half the ink in a checker pattern reads as gray on e-ink and
   // keeps the fast black-and-white refresh.
   for (int py = y; py < y + h; ++py) {
-    for (int px = x; px < x + w; ++px) {
-      const bool keep = level == 1 ? ((px + py) & 1) == 0 : ((px & 1) == 0 && (py & 1) == 0);
-      if (!keep) renderer.drawPixel(px, py, false);
-    }
+    for (int px = x + ((x + py) & 1); px < x + w; px += 2) renderer.drawPixel(px, py, false);
   }
+}
+
+void MossWriterActivity::drawLine(const Line& line, const int x, const int y, const MossText::Range sentence) const {
+  const int lineH = renderer.getLineHeight(fontFor(line.block));
+  eachWord(line, x,
+           [&](size_t from, size_t to, int wx, int w, int font, EpdFontFamily::Style style, const std::string& word) {
+             if (word.empty()) return;
+             renderer.drawText(font, wx, y, word.c_str(), true, style);
+             const bool current = to > sentence.start && from < sentence.end;
+             if (!current) fade(wx, y, w, lineH);
+           });
 }
 
 void MossWriterActivity::render(RenderLock&&) {
   const int width = renderer.getScreenWidth();
   const int height = renderer.getScreenHeight();
   const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
-  const int textWidth = std::min(width - 2 * MARGIN_X, MAX_COLUMN);
+  const int textWidth = columnWidth();
   const int left = (width - textWidth) / 2;
   const int footerY = height - smallH - 10;
 
   renderer.clearScreen();
 
   std::vector<Line> lines;
-  layoutTail(textWidth, lines);
+  layoutRange(windowStart(), cursor + WINDOW_BYTES, textWidth, lines);
+  const auto sentence = MossText::sentenceAt(text, cursor);
 
-  // The line being typed sits on a black rule in the middle of the screen.
-  // Older lines stack upward and fade: the nearest a little, the rest more.
-  const int last = static_cast<int>(lines.size()) - 1;
-  const int focusH = renderer.getLineHeight(fontFor(lines[last].block));
+  // The cursor's line sits on a black rule in the middle of the screen. The
+  // current sentence is black; the sentences before and after it are gray.
+  const int k = cursorLine(lines);
+  const int focusH = renderer.getLineHeight(fontFor(lines[k].block));
   const int focusY = (footerY - focusH) / 2;
-  const int cursorX = drawLine(lines[last], left + lines[last].indent, focusY);
-  renderer.fillRect(cursorX + 2, focusY + 2, 3, focusH - 4);
+  drawLine(lines[k], left + lines[k].indent, focusY, sentence);
+  const int cursorX = xInLine(lines[k], left + lines[k].indent, cursor);
+  renderer.fillRect(cursorX + 1, focusY + 2, 3, focusH - 4);
   renderer.fillRect(left, focusY + focusH + 4, textWidth, 2);
 
   int y = focusY;
-  for (int i = last - 1, above = 1; i >= 0; --i, ++above) {
+  for (int i = k - 1; i >= 0; --i) {
     const int lineH = renderer.getLineHeight(fontFor(lines[i].block));
     y -= lineH + (lines[i + 1].paraStart ? PARA_GAP : 0);
     if (y < TOP_MARGIN) break;
-    const int x = left + lines[i].indent;
-    const int endX = drawLine(lines[i], x, y);
-    fade(x, y, endX - x, lineH, above <= NEAR_LINES ? 1 : 2);
+    drawLine(lines[i], left + lines[i].indent, y, sentence);
+  }
+  y = focusY + focusH + RULE_GAP;
+  for (int i = k + 1; i < static_cast<int>(lines.size()); ++i) {
+    const int lineH = renderer.getLineHeight(fontFor(lines[i].block));
+    if (lines[i].paraStart) y += PARA_GAP;
+    if (y + lineH > footerY - 4) break;
+    drawLine(lines[i], left + lines[i].indent, y, sentence);
+    y += lineH;
   }
 
   if (text.empty()) {
