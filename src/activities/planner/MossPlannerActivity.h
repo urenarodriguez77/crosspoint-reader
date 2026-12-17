@@ -36,12 +36,15 @@ class MossPlannerActivity final : public UiListActivity {
   void drawFooter() override;
 
   static constexpr freeink::ui::ActionId ACTION_WRITING = ACTION_USER;
+  static constexpr freeink::ui::ActionId ACTION_BACKUP = ACTION_USER + 1;
   static void writingTrampoline(const freeink::ui::ActionEvent& event, void* user);
+  static void backupTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
   // Task index shown in a row, or -1 for the "+ Add task" row.
   int taskAt(int row) const { return row >= 0 && row < static_cast<int>(rowTask.size()) ? rowTask[row] : -1; }
   int rowOf(int task) const;
   void openWriting();
+  void openBackup();
   void openEditor(int index, std::string initial = {});
   void openTaskMenu(int task);
   // Puts a task in Top 3 slot 1..3 (the slot's old task moves to Later), or 0 to unpin.

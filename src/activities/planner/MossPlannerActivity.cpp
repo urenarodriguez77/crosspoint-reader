@@ -10,6 +10,7 @@
 
 #include "MappedInputManager.h"
 #include "MossOrientation.h"
+#include "MossSyncActivity.h"
 #include "MossWriterListActivity.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -33,6 +34,7 @@ void MossPlannerActivity::onEnter() {
   MossOrientation::enter(renderer);
   UiListActivity::onEnter();
   app.on(ACTION_WRITING, &MossPlannerActivity::writingTrampoline, this);
+  app.on(ACTION_BACKUP, &MossPlannerActivity::backupTrampoline, this);
   MossTaskStore::load(tasks);
   rebuildRows();
   // Start on the first open task (Top 3 first) so the next thing to do is selected.
@@ -54,6 +56,20 @@ void MossPlannerActivity::onExit() {
 
 void MossPlannerActivity::writingTrampoline(const fui::ActionEvent&, void* user) {
   static_cast<MossPlannerActivity*>(user)->openWriting();
+}
+
+void MossPlannerActivity::backupTrampoline(const fui::ActionEvent&, void* user) {
+  static_cast<MossPlannerActivity*>(user)->openBackup();
+}
+
+void MossPlannerActivity::openBackup() {
+  auto sync = makeUniqueNoThrow<MossSyncActivity>(renderer, mappedInput);
+  if (!sync) {
+    LOG_ERR("MOSS", "OOM: backup");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(sync), [this](const ActivityResult&) { requestUpdate(); });
 }
 
 void MossPlannerActivity::rebuildRows() {
@@ -299,11 +315,17 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
   panel = fui::Rect{static_cast<int16_t>(body.right() - panelW), body.y, panelW, body.height};
   screen.insetContent(fui::Insets{0, static_cast<int16_t>(panelW + PANEL_GAP), 0, 0});
 
+  const auto buttonX = static_cast<int16_t>(panel.x + PANEL_PAD);
+  const auto buttonW = static_cast<int16_t>(panel.width - 2 * PANEL_PAD);
   fui::ButtonProps writing;
   writing.label = "Writing";
   writing.action = ACTION_WRITING;
-  screen.button(writing, fui::Rect{static_cast<int16_t>(panel.x + PANEL_PAD), static_cast<int16_t>(panel.y + PANEL_PAD),
-                                   static_cast<int16_t>(panel.width - 2 * PANEL_PAD), BUTTON_H});
+  screen.button(writing, fui::Rect{buttonX, static_cast<int16_t>(panel.y + PANEL_PAD), buttonW, BUTTON_H});
+  fui::ButtonProps backup;
+  backup.label = "Google backup";
+  backup.action = ACTION_BACKUP;
+  screen.button(backup,
+                fui::Rect{buttonX, static_cast<int16_t>(panel.y + 2 * PANEL_PAD + BUTTON_H), buttonW, BUTTON_H});
 
   fui::ListProps props;
   props.items = rowItems.data();
@@ -323,7 +345,7 @@ void MossPlannerActivity::drawFooter() {
   // Divider and summary under the Writing button.
   renderer.fillRect(panel.x - PANEL_GAP / 2, panel.y, 1, panel.height);
   const int x = panel.x + PANEL_PAD;
-  int y = panel.y + PANEL_PAD + BUTTON_H + 2 * PANEL_PAD;
+  int y = panel.y + 2 * (PANEL_PAD + BUTTON_H) + 2 * PANEL_PAD;
   const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
   char line[48];
   if (topCount > 0) {

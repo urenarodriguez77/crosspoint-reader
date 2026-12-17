@@ -37,6 +37,29 @@ summary ("Top 3: 1 of 3 done", "Later: 5 open").
 When the Top 3 is full, "Add to Top 3" replaces task 3. In `tasks.txt` a
 Top 3 task ends with ` #top1`, ` #top2` or ` #top3`.
 
+## Step 5: Google Drive backup
+
+**Google backup** on the Today screen copies `tasks.txt` and your writing
+pages to a **Moss sync** folder in your Google Drive. It is one way: Drive
+never changes Moss.
+
+You set it up once (about 10 minutes; full steps are in the Drive doc
+"Moss – Google backup setup"):
+
+1. In Google Cloud, make a project, enable the Drive API, publish the
+   sign-in screen ("In production"), and create an OAuth client of type
+   **TVs and Limited Input devices**.
+2. Put `/moss/google.json` on the SD card:
+   `{"client_id": "...", "client_secret": "..."}`
+3. In Moss: **Google backup** > **Sign in to Google**, then type the code
+   it shows at the web address on your phone.
+4. **Back up now**. Only changed files are sent again.
+
+Moss asks only for access to files it creates (`drive.file`). The sign-in
+token and Drive ids live in `/moss/.sync/`; `google.json` is never uploaded.
+The connection checks Google's certificate (Google Trust Services roots),
+so the clock is set from the internet first.
+
 ## Bluetooth keyboard
 
 Pair the keyboard once in **Settings → Bluetooth Page Turner** and keep
