@@ -26,6 +26,14 @@ bool parseLine(std::string line, MossTask& out) {
     line.erase(0, 1);
     trim(line);
   }
+  out.top = 0;
+  constexpr size_t TAG = sizeof(" #top1") - 1;
+  if (line.size() > TAG && line.compare(line.size() - TAG, TAG - 1, " #top") == 0 && line.back() >= '1' &&
+      line.back() <= '3') {
+    out.top = static_cast<uint8_t>(line.back() - '0');
+    line.resize(line.size() - TAG);
+    trim(line);
+  }
   if (line.empty()) return false;
   if (line.size() > MossTaskStore::MAX_TEXT) line.resize(MossTaskStore::MAX_TEXT);
   out.text = std::move(line);
@@ -49,6 +57,21 @@ void MossTaskStore::load(std::vector<MossTask>& tasks) {
     if (parseLine(content.substr(pos, end - pos), task)) tasks.push_back(std::move(task));
     pos = end + 1;
   }
+  compactTop(tasks);
+}
+
+void MossTaskStore::compactTop(std::vector<MossTask>& tasks) {
+  // First task in each slot keeps it, in slot order; duplicates drop out.
+  int holder[TOP_SLOTS] = {-1, -1, -1};
+  for (size_t i = 0; i < tasks.size(); ++i) {
+    const uint8_t top = tasks[i].top;
+    if (top >= 1 && top <= TOP_SLOTS && holder[top - 1] < 0) holder[top - 1] = static_cast<int>(i);
+    tasks[i].top = 0;
+  }
+  uint8_t next = 1;
+  for (const int i : holder) {
+    if (i >= 0) tasks[i].top = next++;
+  }
 }
 
 bool MossTaskStore::save(const std::vector<MossTask>& tasks) {
@@ -60,6 +83,10 @@ bool MossTaskStore::save(const std::vector<MossTask>& tasks) {
   for (const auto& task : tasks) {
     out += task.done ? "[x] " : "[ ] ";
     out += task.text.c_str();
+    if (task.top > 0) {
+      out += " #top";
+      out += static_cast<char>('0' + task.top);
+    }
     out += "\n";
   }
   if (!Storage.writeFile(PATH, out)) {

@@ -6,6 +6,7 @@
 #include <Memory.h>
 
 #include <cstdio>
+#include <string>
 
 #include "MappedInputManager.h"
 #include "MossOrientation.h"
@@ -13,11 +14,16 @@
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
+#include "fontIds.h"
 
 namespace fui = freeink::ui;
 
 namespace {
 constexpr const char* ADD_LABEL = "+ Add task";
+constexpr int PANEL_PERCENT = 32;
+constexpr int PANEL_GAP = 16;
+constexpr int PANEL_PAD = 12;
+constexpr int16_t BUTTON_H = 52;
 }  // namespace
 
 MossPlannerActivity::MossPlannerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -26,54 +32,91 @@ MossPlannerActivity::MossPlannerActivity(GfxRenderer& renderer, MappedInputManag
 void MossPlannerActivity::onEnter() {
   MossOrientation::enter(renderer);
   UiListActivity::onEnter();
+  app.on(ACTION_WRITING, &MossPlannerActivity::writingTrampoline, this);
   MossTaskStore::load(tasks);
   rebuildRows();
-  // Start on the first open task so the next thing to do is already selected.
+  // Start on the first open task (Top 3 first) so the next thing to do is selected.
   nav.selected = 0;
-  for (size_t i = 0; i < tasks.size(); ++i) {
-    if (!tasks[i].done) {
-      nav.selected = static_cast<int>(i);
+  for (size_t row = 0; row < rowTask.size(); ++row) {
+    const int t = rowTask[row];
+    if (t >= 0 && !tasks[t].done) {
+      nav.selected = static_cast<int>(row);
       break;
     }
   }
 }
 
 void MossPlannerActivity::onExit() {
+  taskMenu.dismiss();
   UiListActivity::onExit();
   MossOrientation::leave(renderer);
 }
 
+void MossPlannerActivity::writingTrampoline(const fui::ActionEvent&, void* user) {
+  static_cast<MossPlannerActivity*>(user)->openWriting();
+}
+
 void MossPlannerActivity::rebuildRows() {
-  rowItems.clear();
-  rowItems.reserve(tasks.size() + 1);
-  int doneCount = 0;
+  rowTask.clear();
+  // Top 3 in slot order, then everything else in file order.
+  for (uint8_t slot = 1; slot <= MossTaskStore::TOP_SLOTS; ++slot) {
+    for (size_t i = 0; i < tasks.size(); ++i) {
+      if (tasks[i].top == slot) rowTask.push_back(static_cast<int>(i));
+    }
+  }
+  topCount = static_cast<int>(rowTask.size());
   for (size_t i = 0; i < tasks.size(); ++i) {
+    if (tasks[i].top == 0) rowTask.push_back(static_cast<int>(i));
+  }
+  if (tasks.size() < MossTaskStore::MAX_TASKS) rowTask.push_back(-1);
+
+  // Labels first: rowItems keep pointers into rowLabels.
+  rowLabels.assign(rowTask.size(), {});
+  topDone = laterOpen = 0;
+  int doneCount = 0;
+  for (size_t row = 0; row < rowTask.size(); ++row) {
+    const int t = rowTask[row];
+    if (t < 0) continue;
+    const auto& task = tasks[t];
+    if (task.top > 0) {
+      rowLabels[row] = std::to_string(task.top) + "   " + task.text;
+      if (task.done) ++topDone;
+    } else if (!task.done) {
+      ++laterOpen;
+    }
+    if (task.done) ++doneCount;
+  }
+
+  rowItems.clear();
+  rowItems.reserve(rowTask.size());
+  for (size_t row = 0; row < rowTask.size(); ++row) {
+    const int t = rowTask[row];
     fui::ListItem item;
-    item.label = tasks[i].text.c_str();
-    item.toggle = true;
-    item.toggleChecked = tasks[i].done;
-    item.actionValue = static_cast<int16_t>(i);
+    item.actionValue = static_cast<int16_t>(row);
+    if (t < 0) {
+      item.label = ADD_LABEL;
+      item.bold = true;
+    } else {
+      item.label = rowLabels[row].empty() ? tasks[t].text.c_str() : rowLabels[row].c_str();
+      item.toggle = true;
+      item.toggleChecked = tasks[t].done;
+      if (topCount > 0 && static_cast<int>(row) == 0) item.sectionHeading = "Top 3";
+      if (topCount > 0 && static_cast<int>(row) == topCount) item.sectionHeading = "Later";
+    }
     rowItems.push_back(item);
-    if (tasks[i].done) ++doneCount;
   }
-  if (tasks.size() < MossTaskStore::MAX_TASKS) {
-    fui::ListItem add;
-    add.label = ADD_LABEL;
-    add.bold = true;
-    add.actionValue = static_cast<int16_t>(tasks.size());
-    rowItems.push_back(add);
-  }
-  fui::ListItem writing;
-  writing.label = "Writing";
-  writing.subtitle = "A quiet page for your keyboard";
-  writing.bold = true;
-  writing.actionValue = static_cast<int16_t>(rowItems.size());
-  rowItems.push_back(writing);
   if (tasks.empty()) {
-    snprintf(headerText, sizeof(headerText), "Moss");
+    snprintf(headerText, sizeof(headerText), "Today");
   } else {
-    snprintf(headerText, sizeof(headerText), "Moss  %d/%d done", doneCount, static_cast<int>(tasks.size()));
+    snprintf(headerText, sizeof(headerText), "Today  %d/%d done", doneCount, static_cast<int>(tasks.size()));
   }
+}
+
+int MossPlannerActivity::rowOf(const int task) const {
+  for (size_t row = 0; row < rowTask.size(); ++row) {
+    if (rowTask[row] == task) return static_cast<int>(row);
+  }
+  return 0;
 }
 
 void MossPlannerActivity::persistAndRefresh() {
@@ -84,27 +127,71 @@ void MossPlannerActivity::persistAndRefresh() {
   requestUpdate();
 }
 
+void MossPlannerActivity::setTop(const int task, const uint8_t slot) {
+  if (task < 0 || task >= static_cast<int>(tasks.size()) || slot > MossTaskStore::TOP_SLOTS) return;
+  if (slot == 0) {
+    tasks[task].top = 0;
+  } else {
+    for (auto& other : tasks) {
+      if (other.top == slot) other.top = 0;
+    }
+    tasks[task].top = slot;
+  }
+  MossTaskStore::compactTop(tasks);
+  rebuildRows();
+  nav.selected = rowOf(task);
+  persistAndRefresh();
+}
+
+void MossPlannerActivity::deleteTask(const int task) {
+  if (task < 0 || task >= static_cast<int>(tasks.size())) return;
+  tasks.erase(tasks.begin() + task);
+  MossTaskStore::compactTop(tasks);
+  persistAndRefresh();
+}
+
 void MossPlannerActivity::activateIndex(const int index) {
   if (index < 0 || index >= listCount()) return;
   nav.selected = index;
-  if (isWritingRow(index)) {
-    openWriting();
-    return;
-  }
-  if (isAddRow(index)) {
+  const int t = taskAt(index);
+  if (t < 0) {
     app.clearTapFlash();
     openEditor(-1);
     return;
   }
-  tasks[index].done = !tasks[index].done;
+  tasks[t].done = !tasks[t].done;
   persistAndRefresh();
 }
 
 void MossPlannerActivity::onRowLongPress(const int index) {
-  if (index < 0 || index >= static_cast<int>(tasks.size())) return;
+  const int t = taskAt(index);
+  if (t < 0) return;
   app.clearTapFlash();
   nav.selected = index;
-  openEditor(index);
+  openTaskMenu(t);
+}
+
+void MossPlannerActivity::openTaskMenu(const int task) {
+  int pinned = 0;
+  for (const auto& other : tasks) pinned += other.top > 0 ? 1 : 0;
+  const bool isTop = tasks[task].top > 0;
+  const char* topOption = isTop                               ? "Move to Later"
+                          : pinned < MossTaskStore::TOP_SLOTS ? "Add to Top 3"
+                                                              : "Add to Top 3 (replaces 3)";
+  const char* options[] = {topOption, "Edit", "Delete"};
+  taskMenu.show("Task", tasks[task].text.c_str(), options, 3, 0, [this, task, isTop, pinned](const int choice) {
+    if (task >= static_cast<int>(tasks.size())) return;
+    if (choice == 0) {
+      const uint8_t slot =
+          isTop ? 0 : static_cast<uint8_t>(pinned < MossTaskStore::TOP_SLOTS ? pinned + 1 : MossTaskStore::TOP_SLOTS);
+      setTop(task, slot);
+    } else if (choice == 1) {
+      openEditor(task);
+    } else if (choice == 2) {
+      deleteTask(task);
+    }
+  });
+  requestUpdate();
 }
 
 void MossPlannerActivity::openWriting() {
@@ -118,11 +205,17 @@ void MossPlannerActivity::openWriting() {
 }
 
 bool MossPlannerActivity::handleCustomInput() {
+  if (taskMenu.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
   bleturner::TypedKey key;
   while (bleturner::popTypedKey(key)) {
     using S = bleturner::TypedSpecial;
     if (key.special == S::Tab) {
       openWriting();
+      return true;
+    }
+    if (key.ch >= '0' && key.ch <= '3') {
+      // 1, 2, 3 put the selected task in that Top 3 slot; 0 moves it to Later.
+      setTop(taskAt(nav.selected), static_cast<uint8_t>(key.ch - '0'));
       return true;
     }
     if (key.ch != 0 && key.ch != ' ') {
@@ -140,6 +233,9 @@ bool MossPlannerActivity::handleCustomInput() {
       requestUpdate();
     } else if (key.special == S::Enter || key.ch == ' ') {
       activateIndex(nav.selected);
+      return true;
+    } else if (key.special == S::Delete) {
+      deleteTask(taskAt(nav.selected));
       return true;
     }
   }
@@ -161,8 +257,9 @@ void MossPlannerActivity::openEditor(const int index, std::string initial) {
     const auto& text = std::get<KeyboardResult>(result.data).text;
     if (text.empty()) return;
     if (adding) {
-      tasks.push_back(MossTask{text, false});
-      nav.selected = static_cast<int>(tasks.size());  // stay on "+ Add task" for quick entry
+      tasks.push_back(MossTask{text, false, 0});
+      rebuildRows();
+      nav.selected = listCount() - 1;  // stay on "+ Add task" for quick entry
     } else if (index < static_cast<int>(tasks.size())) {
       tasks[index].text = text;
     }
@@ -174,13 +271,17 @@ void MossPlannerActivity::openEditor(const int index, std::string initial) {
 void MossPlannerActivity::swipeDelete(const int index) {
   if (!canSwipeDelete(index)) return;
   closeSwipeDelete();
-  tasks.erase(tasks.begin() + index);
   nav.selected = index;
-  persistAndRefresh();
+  deleteTask(taskAt(index));
 }
 #endif
 
 void MossPlannerActivity::onBackButton() { activityManager.goHome(); }
+
+void MossPlannerActivity::render(RenderLock&& lock) {
+  if (taskMenu.processRender(renderer, mappedInput)) return;
+  UiListActivity::render(std::move(lock));
+}
 
 void MossPlannerActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
@@ -192,6 +293,18 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
                   static_cast<int16_t>(safe.x)});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 
+  // Right column: Writing and a short summary. The list gets the rest.
+  const fui::Rect body = screen.body();
+  const auto panelW = static_cast<int16_t>(body.width * PANEL_PERCENT / 100);
+  panel = fui::Rect{static_cast<int16_t>(body.right() - panelW), body.y, panelW, body.height};
+  screen.insetContent(fui::Insets{0, static_cast<int16_t>(panelW + PANEL_GAP), 0, 0});
+
+  fui::ButtonProps writing;
+  writing.label = "Writing";
+  writing.action = ACTION_WRITING;
+  screen.button(writing, fui::Rect{static_cast<int16_t>(panel.x + PANEL_PAD), static_cast<int16_t>(panel.y + PANEL_PAD),
+                                   static_cast<int16_t>(panel.width - 2 * PANEL_PAD), BUTTON_H});
+
   fui::ListProps props;
   props.items = rowItems.data();
   props.count = static_cast<uint16_t>(rowItems.size());
@@ -202,4 +315,28 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
   configureSwipeDelete(screen, props);
 #endif
   screen.list(props);
+}
+
+void MossPlannerActivity::drawFooter() {
+  UiListActivity::drawFooter();
+  if (panel.empty()) return;
+  // Divider and summary under the Writing button.
+  renderer.fillRect(panel.x - PANEL_GAP / 2, panel.y, 1, panel.height);
+  const int x = panel.x + PANEL_PAD;
+  int y = panel.y + PANEL_PAD + BUTTON_H + 2 * PANEL_PAD;
+  const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
+  char line[48];
+  if (topCount > 0) {
+    snprintf(line, sizeof(line), "Top 3: %d of %d done", topDone, topCount);
+  } else {
+    snprintf(line, sizeof(line), "No Top 3 yet");
+  }
+  renderer.drawText(UI_12_FONT_ID, x, y, line, true, EpdFontFamily::BOLD);
+  y += lineH + 4;
+  snprintf(line, sizeof(line), "Later: %d open", laterOpen);
+  renderer.drawText(UI_12_FONT_ID, x, y, line);
+  y += lineH * 2;
+  renderer.drawText(SMALL_FONT_ID, x, y, "Hold a task for Top 3,");
+  y += renderer.getLineHeight(SMALL_FONT_ID);
+  renderer.drawText(SMALL_FONT_ID, x, y, "edit or delete.");
 }

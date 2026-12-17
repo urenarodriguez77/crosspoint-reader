@@ -18,6 +18,25 @@ default Lyra or Classic theme; not shown with the Cover Grid theme yet).
 
 The header shows progress, for example `Moss  2/5 done`.
 
+## Step 4: Today and Top 3
+
+Moss opens on **Today**, held sideways. The left side is your list: up to
+three **Top 3** tasks pinned at the top (numbered 1 to 3), then **Later**,
+then **+ Add task**. The right side has the **Writing** button and a short
+summary ("Top 3: 1 of 3 done", "Later: 5 open").
+
+| Do this | What happens |
+| --- | --- |
+| Tap a task | Check it off (tap again to undo) |
+| Hold a task | Menu: Add to Top 3 / Move to Later, Edit, Delete |
+| Swipe a task sideways | Delete it |
+| Keyboard 1, 2 or 3 | Put the selected task in that Top 3 slot |
+| Keyboard 0 | Move the selected task back to Later |
+| Keyboard Delete | Delete the selected task |
+
+When the Top 3 is full, "Add to Top 3" replaces task 3. In `tasks.txt` a
+Top 3 task ends with ` #top1`, ` #top2` or ` #top3`.
+
 ## Bluetooth keyboard
 
 Pair the keyboard once in **Settings → Bluetooth Page Turner** and keep
@@ -26,7 +45,7 @@ in Moss and on the typing screen, so the keyboard stays linked.
 
 | On the task list | Key |
 | --- | --- |
-| Start a new task | Just start typing |
+| Start a new task | Just start typing (0 to 3 are Top 3 keys) |
 | Move | Up / Down arrows |
 | Check / uncheck | Enter or Space |
 
