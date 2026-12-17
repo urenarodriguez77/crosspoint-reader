@@ -41,6 +41,31 @@ in Moss and on the typing screen, so the keyboard stays linked.
 After the device wakes, the keyboard may take a few seconds to
 reconnect. Keys pressed before that are not seen.
 
+## Writing (distraction-free)
+
+The last row of the task list, **Writing**, opens your pages (or press
+Tab on the keyboard). Pick **+ New page** or an existing page.
+
+The page shows only your text in a large font. The line you are typing
+stays a little below the middle of the screen, like a typewriter. At the
+bottom you see the word count and "saved".
+
+| Key | What it does |
+| --- | --- |
+| Letters, numbers, symbols | Type |
+| Enter | New paragraph (also saves) |
+| Backspace | Delete the last character |
+| Tab | Four spaces |
+| Esc or the Back button | Save and leave |
+
+Pages also save 15 seconds after you stop typing. They are plain
+Markdown files in `/moss/writing/` (`page-001.md`, `page-002.md`, ...),
+so you can open them on a computer. The list shows each page's first
+line as its title. Up to 99 pages, 64 KB each.
+
+You type at the end of the page; moving the cursor back into the text is
+not supported yet.
+
 ## Where tasks are stored
 
 Tasks are saved on the SD card in `/moss/tasks.txt` after every change.

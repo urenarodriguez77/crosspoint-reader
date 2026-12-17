@@ -8,6 +8,7 @@
 #include <cstdio>
 
 #include "MappedInputManager.h"
+#include "MossWriterListActivity.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
@@ -55,6 +56,12 @@ void MossPlannerActivity::rebuildRows() {
     add.actionValue = static_cast<int16_t>(tasks.size());
     rowItems.push_back(add);
   }
+  fui::ListItem writing;
+  writing.label = "Writing";
+  writing.subtitle = "A quiet page for your keyboard";
+  writing.bold = true;
+  writing.actionValue = static_cast<int16_t>(rowItems.size());
+  rowItems.push_back(writing);
   if (tasks.empty()) {
     snprintf(headerText, sizeof(headerText), "Moss");
   } else {
@@ -73,6 +80,10 @@ void MossPlannerActivity::persistAndRefresh() {
 void MossPlannerActivity::activateIndex(const int index) {
   if (index < 0 || index >= listCount()) return;
   nav.selected = index;
+  if (isWritingRow(index)) {
+    openWriting();
+    return;
+  }
   if (isAddRow(index)) {
     app.clearTapFlash();
     openEditor(-1);
@@ -89,10 +100,24 @@ void MossPlannerActivity::onRowLongPress(const int index) {
   openEditor(index);
 }
 
+void MossPlannerActivity::openWriting() {
+  auto list = makeUniqueNoThrow<MossWriterListActivity>(renderer, mappedInput);
+  if (!list) {
+    LOG_ERR("MOSS", "OOM: writing list");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(list), [this](const ActivityResult&) { requestUpdate(); });
+}
+
 bool MossPlannerActivity::handleCustomInput() {
   bleturner::TypedKey key;
   while (bleturner::popTypedKey(key)) {
     using S = bleturner::TypedSpecial;
+    if (key.special == S::Tab) {
+      openWriting();
+      return true;
+    }
     if (key.ch != 0 && key.ch != ' ') {
       app.clearTapFlash();
       openEditor(-1, std::string(1, key.ch));

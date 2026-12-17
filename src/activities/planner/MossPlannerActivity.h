@@ -22,14 +22,18 @@ class MossPlannerActivity final : public UiListActivity {
   const char* headerTitle() const override { return headerText; }
   void onBackButton() override;
   bool takesBluetoothTyping() const override { return true; }
-  // Bluetooth keyboard: arrows move, Enter checks off, typing starts a new task.
+  // Bluetooth keyboard: arrows move, Enter checks off, typing starts a new task, Tab opens writing.
   bool handleCustomInput() override;
 #if FREEINK_CAP_TOUCH
   bool canSwipeDelete(int index) const override { return index >= 0 && index < static_cast<int>(tasks.size()); }
   void swipeDelete(int index) override;
 #endif
 
-  bool isAddRow(int index) const { return index == static_cast<int>(tasks.size()); }
+  bool isAddRow(int index) const {
+    return index == static_cast<int>(tasks.size()) && tasks.size() < MossTaskStore::MAX_TASKS;
+  }
+  bool isWritingRow(int index) const { return index == listCount() - 1; }
+  void openWriting();
   void openEditor(int index, std::string initial = {});
   void persistAndRefresh();
   void rebuildRows();
