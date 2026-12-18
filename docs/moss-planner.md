@@ -62,6 +62,30 @@ token and Drive ids live in `/moss/.sync/`; `google.json` is never uploaded.
 The connection checks Google's certificate (Google Trust Services roots),
 so the clock is set from the internet first.
 
+## Step 6: Brain dump
+
+Get thoughts out of your head fast, then sort them later. Thoughts are saved
+one per line in `/moss/inbox.txt` (Google backup includes it).
+
+- Tap **Brain dump** on the Today screen to open the inbox.
+- With the keyboard, press **Ctrl+D** on the Today screen to start typing
+  thoughts at once.
+- On the typing screen, press Enter after each thought. The last few show above
+  in gray. Esc saves what you typed and leaves.
+- Without a keyboard, **+ Add thoughts** opens the on-screen keyboard, one
+  thought at a time.
+
+| In the inbox | What happens |
+| --- | --- |
+| Tap a thought (or Enter) | Menu: Add to tasks, Add to Top 3, Edit, Delete |
+| Ctrl+T | Add the selected thought to your tasks |
+| Ctrl+P | Add the selected thought to your Top 3 |
+| Delete / Backspace | Delete the selected thought |
+| Any other key | Start typing new thoughts |
+| Esc or Back | Back to Today |
+
+Adding to Top 3 when it is full replaces task 3 (it moves to Later).
+
 ## Bluetooth keyboard
 
 Pair the keyboard once in **Settings → Bluetooth Page Turner** and keep
@@ -73,6 +97,7 @@ in Moss and on the typing screen, so the keyboard stays linked.
 | Start a new task | Just start typing (0 to 3 are Top 3 keys) |
 | Move | Up / Down arrows |
 | Check / uncheck | Enter or Space |
+| Brain dump | Ctrl+D |
 
 | On the typing screen | Key |
 | --- | --- |

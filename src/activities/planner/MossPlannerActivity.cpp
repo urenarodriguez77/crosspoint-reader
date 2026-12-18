@@ -9,6 +9,8 @@
 #include <string>
 
 #include "MappedInputManager.h"
+#include "MossDumpActivity.h"
+#include "MossInboxActivity.h"
 #include "MossOrientation.h"
 #include "MossSyncActivity.h"
 #include "MossWriterListActivity.h"
@@ -25,6 +27,8 @@ constexpr int PANEL_PERCENT = 32;
 constexpr int PANEL_GAP = 16;
 constexpr int PANEL_PAD = 12;
 constexpr int16_t BUTTON_H = 52;
+constexpr int BUTTON_COUNT = 3;
+constexpr uint8_t CTRL_MASK = 0x11;  // left or right Ctrl in HID modifier bits
 }  // namespace
 
 MossPlannerActivity::MossPlannerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -35,6 +39,7 @@ void MossPlannerActivity::onEnter() {
   UiListActivity::onEnter();
   app.on(ACTION_WRITING, &MossPlannerActivity::writingTrampoline, this);
   app.on(ACTION_BACKUP, &MossPlannerActivity::backupTrampoline, this);
+  app.on(ACTION_DUMP, &MossPlannerActivity::dumpTrampoline, this);
   MossTaskStore::load(tasks);
   rebuildRows();
   // Start on the first open task (Top 3 first) so the next thing to do is selected.
@@ -60,6 +65,30 @@ void MossPlannerActivity::writingTrampoline(const fui::ActionEvent&, void* user)
 
 void MossPlannerActivity::backupTrampoline(const fui::ActionEvent&, void* user) {
   static_cast<MossPlannerActivity*>(user)->openBackup();
+}
+
+void MossPlannerActivity::dumpTrampoline(const fui::ActionEvent&, void* user) {
+  static_cast<MossPlannerActivity*>(user)->openDump(false);
+}
+
+void MossPlannerActivity::openDump(const bool quickCapture) {
+  std::unique_ptr<Activity> next;
+  if (quickCapture) {
+    next = makeUniqueNoThrow<MossDumpActivity>(renderer, mappedInput);
+  } else {
+    next = makeUniqueNoThrow<MossInboxActivity>(renderer, mappedInput);
+  }
+  if (!next) {
+    LOG_ERR("MOSS", "OOM: brain dump");
+    return;
+  }
+  app.clearTapFlash();
+  // Sorting thoughts can add tasks, so reload the list on return.
+  startActivityForResult(std::move(next), [this](const ActivityResult&) {
+    MossTaskStore::load(tasks);
+    rebuildRows();
+    requestUpdate();
+  });
 }
 
 void MossPlannerActivity::openBackup() {
@@ -229,6 +258,13 @@ bool MossPlannerActivity::handleCustomInput() {
       openWriting();
       return true;
     }
+    if (key.mods & CTRL_MASK) {
+      if (key.ch == 'd' || key.ch == 'D') {
+        openDump(true);
+        return true;
+      }
+      continue;  // other shortcuts are not text
+    }
     if (key.ch >= '0' && key.ch <= '3') {
       // 1, 2, 3 put the selected task in that Top 3 slot; 0 moves it to Later.
       setTop(taskAt(nav.selected), static_cast<uint8_t>(key.ch - '0'));
@@ -326,6 +362,11 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
   backup.action = ACTION_BACKUP;
   screen.button(backup,
                 fui::Rect{buttonX, static_cast<int16_t>(panel.y + 2 * PANEL_PAD + BUTTON_H), buttonW, BUTTON_H});
+  fui::ButtonProps dump;
+  dump.label = "Brain dump";
+  dump.action = ACTION_DUMP;
+  screen.button(dump,
+                fui::Rect{buttonX, static_cast<int16_t>(panel.y + 3 * PANEL_PAD + 2 * BUTTON_H), buttonW, BUTTON_H});
 
   fui::ListProps props;
   props.items = rowItems.data();
@@ -342,10 +383,10 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
 void MossPlannerActivity::drawFooter() {
   UiListActivity::drawFooter();
   if (panel.empty()) return;
-  // Divider and summary under the Writing button.
+  // Divider and summary under the buttons.
   renderer.fillRect(panel.x - PANEL_GAP / 2, panel.y, 1, panel.height);
   const int x = panel.x + PANEL_PAD;
-  int y = panel.y + 2 * (PANEL_PAD + BUTTON_H) + 2 * PANEL_PAD;
+  int y = panel.y + BUTTON_COUNT * (PANEL_PAD + BUTTON_H) + 2 * PANEL_PAD;
   const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
   char line[48];
   if (topCount > 0) {

@@ -24,6 +24,10 @@ void load(std::vector<MossTask>& tasks);
 bool save(const std::vector<MossTask>& tasks);
 
 constexpr uint8_t TOP_SLOTS = 3;
+// Adds a task from outside the Today screen (the brain dump). With `toTop`
+// it takes the next free Top 3 slot, or slot 3 when the Top 3 is full.
+bool addTask(const std::string& text, bool toTop);
+
 // Renumbers the Top 3 slots 1..n in their current order, so gaps close.
 void compactTop(std::vector<MossTask>& tasks);
 }  // namespace MossTaskStore

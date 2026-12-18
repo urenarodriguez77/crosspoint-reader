@@ -95,3 +95,22 @@ bool MossTaskStore::save(const std::vector<MossTask>& tasks) {
   }
   return true;
 }
+
+bool MossTaskStore::addTask(const std::string& text, const bool toTop) {
+  std::vector<MossTask> tasks;
+  load(tasks);
+  if (tasks.size() >= MAX_TASKS) return false;
+  MossTask task;
+  task.text = text.size() > MAX_TEXT ? text.substr(0, MAX_TEXT) : text;
+  if (toTop) {
+    uint8_t pinned = 0;
+    for (const auto& t : tasks) pinned += t.top > 0 ? 1 : 0;
+    task.top = pinned < TOP_SLOTS ? static_cast<uint8_t>(pinned + 1) : TOP_SLOTS;
+    for (auto& t : tasks) {
+      if (t.top == task.top) t.top = 0;
+    }
+  }
+  tasks.push_back(std::move(task));
+  compactTop(tasks);
+  return save(tasks);
+}
