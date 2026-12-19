@@ -441,14 +441,14 @@ constexpr const char* WRITING_DIR = "/moss/writing";
 // How a file is reconciled when both Moss and Drive changed it.
 enum class Kind {
   Tasks,  // tasks.txt: merged task by task
-  Lines,  // inbox.txt, focus-log.csv: merged line by line
+  Lines,  // inbox and the focus and routine logs: merged line by line
   Page,   // writing page: Drive's copy is kept as a new page
   Other,  // anything else: Drive's copy is kept as "name (Drive).ext"
 };
 
 Kind kindOf(const std::string& key) {
   if (key == "tasks.txt") return Kind::Tasks;
-  if (key == "inbox.txt" || key == "focus-log.csv") return Kind::Lines;
+  if (key == "inbox.txt" || key == "focus-log.csv" || key == "routine-log.txt") return Kind::Lines;
   if (key.compare(0, 8, "writing/") == 0) return Kind::Page;
   return Kind::Other;
 }

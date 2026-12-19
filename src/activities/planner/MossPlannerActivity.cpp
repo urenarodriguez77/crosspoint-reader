@@ -5,6 +5,7 @@
 #include <Logging.h>
 #include <Memory.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -14,6 +15,8 @@
 #include "MossFocusLog.h"
 #include "MossInboxActivity.h"
 #include "MossOrientation.h"
+#include "MossRoutines.h"
+#include "MossRoutinesActivity.h"
 #include "MossSyncActivity.h"
 #include "MossWriterListActivity.h"
 #include "activities/ActivityManager.h"
@@ -27,9 +30,9 @@ namespace {
 constexpr const char* ADD_LABEL = "+ Add task";
 constexpr int PANEL_PERCENT = 32;
 constexpr int PANEL_GAP = 16;
-constexpr int PANEL_PAD = 12;
-constexpr int16_t BUTTON_H = 46;
-constexpr int BUTTON_COUNT = 4;
+constexpr int PANEL_PAD = 10;
+constexpr int16_t BUTTON_H = 42;
+constexpr int BUTTON_COUNT = 5;
 constexpr uint8_t CTRL_MASK = 0x11;  // left or right Ctrl in HID modifier bits
 }  // namespace
 
@@ -43,8 +46,10 @@ void MossPlannerActivity::onEnter() {
   app.on(ACTION_BACKUP, &MossPlannerActivity::backupTrampoline, this);
   app.on(ACTION_DUMP, &MossPlannerActivity::dumpTrampoline, this);
   app.on(ACTION_FOCUS, &MossPlannerActivity::focusTrampoline, this);
+  app.on(ACTION_ROUTINES, &MossPlannerActivity::routinesTrampoline, this);
   MossTaskStore::load(tasks);
   focusStats = MossFocusLog::load();
+  loadRoutineProgress();
   rebuildRows();
   // Start on the first open task (Top 3 first) so the next thing to do is selected.
   nav.selected = 0;
@@ -77,9 +82,39 @@ void MossPlannerActivity::dumpTrampoline(const fui::ActionEvent&, void* user) {
 
 void MossPlannerActivity::reloadTasks() {
   focusStats = MossFocusLog::load();
+  loadRoutineProgress();
   MossTaskStore::load(tasks);
   rebuildRows();
   requestUpdate();
+}
+
+void MossPlannerActivity::loadRoutineProgress() {
+  std::vector<MossRoutine> routines;
+  std::vector<std::string> checks;
+  MossRoutines::load(routines);
+  MossRoutines::loadChecks(MossRoutines::today(), checks);
+  routineSteps = 0;
+  routineDone = 0;
+  for (const auto& r : routines) {
+    for (const auto& step : r.steps) {
+      ++routineSteps;
+      if (std::find(checks.begin(), checks.end(), MossRoutines::key(r.name, step)) != checks.end()) ++routineDone;
+    }
+  }
+}
+
+void MossPlannerActivity::routinesTrampoline(const fui::ActionEvent&, void* user) {
+  static_cast<MossPlannerActivity*>(user)->openRoutines();
+}
+
+void MossPlannerActivity::openRoutines() {
+  auto routines = makeUniqueNoThrow<MossRoutinesActivity>(renderer, mappedInput);
+  if (!routines) {
+    LOG_ERR("MOSS", "OOM: routines");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(routines), [this](const ActivityResult&) { reloadTasks(); });
 }
 
 void MossPlannerActivity::focusTrampoline(const fui::ActionEvent&, void* user) {
@@ -292,6 +327,10 @@ bool MossPlannerActivity::handleCustomInput() {
         openFocus();
         return true;
       }
+      if (key.ch == 'r' || key.ch == 'R') {
+        openRoutines();
+        return true;
+      }
       continue;  // other shortcuts are not text
     }
     if (key.ch >= '0' && key.ch <= '3') {
@@ -401,6 +440,11 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
   focus.action = ACTION_FOCUS;
   screen.button(focus,
                 fui::Rect{buttonX, static_cast<int16_t>(panel.y + 4 * PANEL_PAD + 3 * BUTTON_H), buttonW, BUTTON_H});
+  fui::ButtonProps routinesButton;
+  routinesButton.label = "Routines";
+  routinesButton.action = ACTION_ROUTINES;
+  screen.button(routinesButton,
+                fui::Rect{buttonX, static_cast<int16_t>(panel.y + 5 * PANEL_PAD + 4 * BUTTON_H), buttonW, BUTTON_H});
 
   fui::ListProps props;
   props.items = rowItems.data();
@@ -421,25 +465,32 @@ void MossPlannerActivity::drawFooter() {
   renderer.fillRect(panel.x - PANEL_GAP / 2, panel.y, 1, panel.height);
   const int x = panel.x + PANEL_PAD;
   int y = panel.y + BUTTON_COUNT * (PANEL_PAD + BUTTON_H) + 2 * PANEL_PAD;
-  const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
+  const int bottom = panel.y + panel.height;
+  // Each line is drawn only if it fits above the bottom of the panel.
+  auto addLine = [&](const int font, const char* text, const EpdFontFamily::Style style, const int gap) {
+    const int h = renderer.getLineHeight(font);
+    if (y + h > bottom) return false;
+    renderer.drawText(font, x, y, text, true, style);
+    y += h + gap;
+    return true;
+  };
   char line[48];
   if (topCount > 0) {
     snprintf(line, sizeof(line), "Top 3: %d of %d done", topDone, topCount);
   } else {
     snprintf(line, sizeof(line), "No Top 3 yet");
   }
-  renderer.drawText(UI_12_FONT_ID, x, y, line, true, EpdFontFamily::BOLD);
-  y += lineH + 4;
+  if (!addLine(UI_12_FONT_ID, line, EpdFontFamily::BOLD, 4)) return;
   snprintf(line, sizeof(line), "Later: %d open", laterOpen);
-  renderer.drawText(UI_12_FONT_ID, x, y, line);
-  y += lineH + 4;
+  if (!addLine(UI_12_FONT_ID, line, EpdFontFamily::REGULAR, 4)) return;
   snprintf(line, sizeof(line), "Level %d  -  %d/%d XP", focusStats.level, focusStats.xpInLevel, focusStats.xpForLevel);
-  renderer.drawText(UI_12_FONT_ID, x, y, line);
-  // The hint only shows when there is room under the buttons.
-  const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
-  y += lineH * 2;
-  if (y + 2 * smallH > panel.y + panel.height) return;
-  renderer.drawText(SMALL_FONT_ID, x, y, "Hold a task for Top 3,");
-  y += smallH;
-  renderer.drawText(SMALL_FONT_ID, x, y, "edit or delete.");
+  if (!addLine(UI_12_FONT_ID, line, EpdFontFamily::REGULAR, 4)) return;
+  if (routineSteps > 0) {
+    snprintf(line, sizeof(line), "Routines: %d of %d today", routineDone, routineSteps);
+    if (!addLine(UI_12_FONT_ID, line, EpdFontFamily::REGULAR, 4)) return;
+  }
+  y += renderer.getLineHeight(UI_12_FONT_ID);
+  if (y + 2 * renderer.getLineHeight(SMALL_FONT_ID) > bottom) return;  // the hint shows whole or not at all
+  addLine(SMALL_FONT_ID, "Hold a task for Top 3,", EpdFontFamily::REGULAR, 0);
+  addLine(SMALL_FONT_ID, "edit or delete.", EpdFontFamily::REGULAR, 0);
 }

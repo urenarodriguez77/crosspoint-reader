@@ -130,6 +130,25 @@ selected is filled in; tap **Focus on** to change it. Then pick 15, 25, 45 or
 Blocks are saved in `/moss/focus-log.csv` (time, minutes, planned, finished,
 task). XP is worked out from this file, and Google sync merges it line by line.
 
+## Step 9: Routines
+
+Tap **Routines** on the Today screen (or press **Ctrl+R**). Moss starts you
+with a sample Morning and Evening routine; change them to fit you.
+
+- Tap a routine to see its steps, then tap a step to check it off. The
+  selection moves to the next unchecked step.
+- Checks start fresh every day, using the clock and the time zone set in
+  Settings. If the clock was never set, sync once with Google to set it.
+- **+ Add step** or just type on the keyboard to add a step. Hold a step to
+  edit, move or delete it. Hold a routine to rename or delete it.
+- **Uncheck all** clears today's checks for that routine.
+- Today shows "Routines: x of y today".
+
+Routines are saved in `/moss/routines.txt` (a `# Name` line, then one step
+per line), which you can also edit in Drive. Each check is a line in
+`/moss/routine-log.txt` (date, routine, step), kept for about 40 days for
+streaks later. Google sync merges the log line by line.
+
 ## Bluetooth keyboard
 
 Pair the keyboard once in **Settings → Bluetooth Page Turner** and keep
@@ -143,6 +162,7 @@ in Moss and on the typing screen, so the keyboard stays linked.
 | Check / uncheck | Enter or Space |
 | Brain dump | Ctrl+D |
 | Focus | Ctrl+F |
+| Routines | Ctrl+R |
 
 | On the typing screen | Key |
 | --- | --- |
