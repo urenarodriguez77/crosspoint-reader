@@ -101,6 +101,8 @@ void MossRoutinesActivity::rebuildRows() {
       snprintf(headerText, sizeof(headerText), "%.30s  %d/%d", r.name.c_str(), done, static_cast<int>(r.steps.size()));
     }
   }
+  // A tap reports the row's actionValue as its index.
+  for (size_t i = 0; i < rowItems.size(); ++i) rowItems[i].actionValue = static_cast<int16_t>(i);
   if (nav.selected >= listCount()) nav.selected = listCount() - 1;
   if (nav.selected < 0) nav.selected = 0;
   requestUpdate();
