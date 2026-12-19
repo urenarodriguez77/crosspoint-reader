@@ -6,10 +6,13 @@
 #include <Logging.h>
 #include <SecureHttpClient.h>
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
 #include "MossGoogleRoots.h"
+#include "MossMerge.h"
+#include "MossPages.h"
 #include "util/PluginHttp.h"
 
 namespace mossgoogle {
@@ -122,12 +125,14 @@ uint32_t fnv1a(const std::string& s) {
   return h;
 }
 
-// Drive ids of the folder and of each uploaded file, with the content hash
-// last sent. Lines: "<name>\t<drive id>\t<hash>".
+// Drive ids of the folders and of each synced file, with the content as it
+// was after the last sync: our hash of it, and Drive's MD5 of it.
+// Lines: "<name>\t<drive id>\t<hash>\t<md5>". Backups before step 7 have no md5.
 struct Entry {
   std::string name;
   std::string id;
   uint32_t hash = 0;
+  std::string md5;
 };
 
 void loadState(std::vector<Entry>& out) {
@@ -142,8 +147,10 @@ void loadState(std::vector<Entry>& out) {
     const size_t a = line.find('\t');
     const size_t b = a == std::string::npos ? a : line.find('\t', a + 1);
     if (b != std::string::npos) {
+      const size_t c = line.find('\t', b + 1);
       out.push_back({line.substr(0, a), line.substr(a + 1, b - a - 1),
-                     static_cast<uint32_t>(strtoul(line.c_str() + b + 1, nullptr, 10))});
+                     static_cast<uint32_t>(strtoul(line.c_str() + b + 1, nullptr, 10)),
+                     c == std::string::npos ? std::string() : line.substr(c + 1)});
     }
     pos = end + 1;
   }
@@ -152,11 +159,14 @@ void loadState(std::vector<Entry>& out) {
 void saveState(const std::vector<Entry>& entries) {
   String text;
   for (const auto& e : entries) {
+    if (e.name.empty()) continue;  // forgotten
     text += e.name.c_str();
     text += '\t';
     text += e.id.c_str();
     text += '\t';
     text += String(e.hash);
+    text += '\t';
+    text += e.md5.c_str();
     text += '\n';
   }
   Storage.writeFile(STATE_PATH, text);
@@ -233,13 +243,18 @@ bool ensureFolder(Google& g, const std::string& access, const std::string& name,
   return !id.empty();
 }
 
-// Creates the file, or replaces its content when `id` is known. Updates `id`.
+// Creates the file, or replaces its content when `id` is known. Updates `id`
+// and `md5` (Drive's checksum of what it now holds).
 bool upload(Google& g, const std::string& access, const std::string& name, const std::string& parent,
-            const std::string& content, std::string& id, std::string& error) {
+            const std::string& content, std::string& id, std::string& md5, std::string& error) {
   if (!id.empty()) {
-    const int status = g.call("PATCH", std::string(UPLOAD_URL) + "/" + id + "?uploadType=media&fields=id", content,
-                              "text/plain; charset=UTF-8", access);
-    if (status == 200) return true;
+    const int status = g.call("PATCH", std::string(UPLOAD_URL) + "/" + id + "?uploadType=media&fields=id,md5Checksum",
+                              content, "text/plain; charset=UTF-8", access);
+    JsonDocument doc;
+    if (status == 200 && !deserializeJson(doc, g.body())) {
+      md5 = doc["md5Checksum"] | "";
+      return true;
+    }
     if (status != 404) {
       error = describe(status, g.body());
       return false;
@@ -257,12 +272,74 @@ bool upload(Google& g, const std::string& access, const std::string& name, const
   body.append(metaJson).append("\r\n--").append(BOUNDARY);
   body.append("\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n").append(content);
   body.append("\r\n--").append(BOUNDARY).append("--\r\n");
-  const int status = g.call("POST", std::string(UPLOAD_URL) + "?uploadType=multipart&fields=id", body,
+  const int status = g.call("POST", std::string(UPLOAD_URL) + "?uploadType=multipart&fields=id,md5Checksum", body,
                             (std::string("multipart/related; boundary=") + BOUNDARY).c_str(), access);
   JsonDocument doc;
-  if (status == 200 && !deserializeJson(doc, g.body())) id = doc["id"] | "";
+  if (status == 200 && !deserializeJson(doc, g.body())) {
+    id = doc["id"] | "";
+    md5 = doc["md5Checksum"] | "";
+  }
   if (id.empty()) error = describe(status, g.body());
   return !id.empty();
+}
+
+// A file in a Drive folder. With the drive.file scope Drive only lists files
+// Moss created, so files added in Drive by other apps are not seen.
+struct Remote {
+  std::string id;
+  std::string name;
+  std::string md5;
+  size_t size = 0;
+};
+
+bool listFolder(Google& g, const std::string& access, const std::string& folder, std::vector<Remote>& out,
+                std::string& error) {
+  out.clear();
+  const std::string q = "'" + folder + "' in parents and trashed=false";
+  const int status = g.call("GET",
+                            std::string(FILES_URL) + "?pageSize=1000&fields=files(id,name,md5Checksum,size)&q=" +
+                                pluginhttp::urlEncodeQuery(q),
+                            "", nullptr, access);
+  JsonDocument doc;
+  if (status != 200 || deserializeJson(doc, g.body())) {
+    error = describe(status, g.body());
+    return false;
+  }
+  for (JsonObject f : doc["files"].as<JsonArray>()) {
+    Remote r;
+    r.id = f["id"] | "";
+    r.name = f["name"] | "";
+    r.md5 = f["md5Checksum"] | "";
+    r.size = static_cast<size_t>(strtoul(f["size"] | "0", nullptr, 10));
+    if (!r.id.empty() && !r.md5.empty()) out.push_back(std::move(r));  // md5 is missing on Google Docs
+  }
+  return true;
+}
+
+bool download(Google& g, const std::string& access, const std::string& id, std::string& out, std::string& error) {
+  const int status = g.call("GET", std::string(FILES_URL) + "/" + id + "?alt=media", "", nullptr, access);
+  if (status != 200) {
+    error = describe(status, g.body());
+    return false;
+  }
+  out = g.body();
+  return true;
+}
+
+// Moves a Drive file to the trash (it can be restored there for 30 days).
+bool trash(Google& g, const std::string& access, const std::string& id, std::string& error) {
+  const int status = g.call("PATCH", std::string(FILES_URL) + "/" + id + "?fields=id", "{\"trashed\":true}",
+                            "application/json", access);
+  if (status == 200 || status == 404) return true;
+  error = describe(status, g.body());
+  return false;
+}
+
+bool writeLocal(const std::string& path, const std::string& content) {
+  String text;
+  text.reserve(content.size());
+  text.concat(content.c_str(), content.size());
+  return Storage.writeFile(path.c_str(), text);
 }
 
 bool backedUp(const char* name) {
@@ -357,7 +434,273 @@ Poll pollSignIn(const DeviceCode& code, std::string& error) {
   return Poll::Failed;
 }
 
-bool backup(BackupResult& result) {
+namespace {
+constexpr const char* BASE_DIR = "/moss/.sync/base";
+constexpr const char* WRITING_DIR = "/moss/writing";
+
+// How a file is reconciled when both Moss and Drive changed it.
+enum class Kind {
+  Tasks,  // tasks.txt: merged task by task
+  Lines,  // inbox.txt: merged line by line
+  Page,   // writing page: Drive's copy is kept as a new page
+  Other,  // anything else: Drive's copy is kept as "name (Drive).ext"
+};
+
+Kind kindOf(const std::string& key) {
+  if (key == "tasks.txt") return Kind::Tasks;
+  if (key == "inbox.txt") return Kind::Lines;
+  if (key.compare(0, 8, "writing/") == 0) return Kind::Page;
+  return Kind::Other;
+}
+
+bool mergeable(const Kind kind) { return kind == Kind::Tasks || kind == Kind::Lines; }
+
+std::string basePath(const std::string& key) { return std::string(BASE_DIR) + "/" + key; }
+
+struct Job {
+  std::string key;  // state key, e.g. "writing/page-001.md"
+  std::string local;
+  std::string driveName;
+  const std::string* parent;
+};
+
+class Syncer {
+ public:
+  Syncer(Google& g, const std::string& access, std::vector<Entry>& state, SyncResult& result)
+      : g(g), access(access), state(state), result(result) {}
+
+  // Brings one file up to date on both sides. `remote` is its Drive copy, if any.
+  void file(const Job& job, const Remote* remote);
+
+  // Saves the Drive copies kept because both sides changed, as new files on
+  // both sides. Runs after every folder is synced so a new page number cannot
+  // clash with a page still to come down from Drive.
+  void keepCopies();
+
+ private:
+  struct Copy {
+    Kind kind;
+    std::string from;  // local path of the file both sides changed
+    std::string content;
+    const std::string* parent;
+  };
+  std::vector<Copy> copies;
+
+  Entry& entry(const std::string& key) {
+    for (auto& e : state) {
+      if (e.name == key) return e;
+    }
+    state.push_back({key, "", 0, ""});
+    return state.back();
+  }
+  void fail(const Job& job, const std::string& error) {
+    ++result.failed;
+    if (result.error.empty()) result.error = job.driveName + ": " + error;
+  }
+  // Remembers `content` as the synced version, the base for the next merge.
+  void record(const Job& job, Entry& e, const std::string& content, const std::string& md5) {
+    e.hash = fnv1a(content);
+    e.md5 = md5;
+    if (mergeable(kindOf(job.key))) writeLocal(basePath(job.key), content);
+  }
+  bool push(const Job& job, Entry& e, const std::string& content) {
+    std::string md5;
+    std::string error;
+    if (!upload(g, access, job.driveName, *job.parent, content, e.id, md5, error)) {
+      fail(job, error);
+      return false;
+    }
+    record(job, e, content, md5);
+    ++result.sent;
+    return true;
+  }
+  static void forget(Entry& e) { e.name.clear(); }
+
+  Google& g;
+  const std::string& access;
+  std::vector<Entry>& state;
+  SyncResult& result;
+};
+
+void Syncer::file(const Job& job, const Remote* remote) {
+  const Kind kind = kindOf(job.key);
+  Entry& e = entry(job.key);
+  std::string error;
+
+  std::string local;
+  bool hasLocal = false;
+  if (HalFile f = Storage.open(job.local.c_str())) {
+    const size_t size = f.size();
+    f.close();
+    if (size > MAX_FILE_BYTES) {
+      fail(job, "too big to sync");
+      return;
+    }
+    hasLocal = true;
+    if (size > 0 && !Storage.readFileToString("MOSS", job.local, MAX_FILE_BYTES, local)) {
+      fail(job, "could not read the card");
+      return;
+    }
+  }
+  const uint32_t localHash = fnv1a(local);
+
+  if (!remote) {
+    if (!hasLocal) {
+      forget(e);  // gone on both sides
+    } else if (e.id.empty()) {
+      push(job, e, local);  // new on Moss
+    } else if (kind == Kind::Page && localHash == e.hash) {
+      // Deleted in Drive and not changed here: delete it here too.
+      if (Storage.remove(job.local.c_str())) ++result.removed;
+      forget(e);
+    } else {
+      e.id.clear();  // deleted in Drive but needed here: upload it again
+      push(job, e, local);
+    }
+    return;
+  }
+
+  std::string remoteText;
+  bool fetched = false;
+  auto fetch = [&]() {
+    if (fetched) return true;
+    if (remote->size > MAX_FILE_BYTES) {
+      error = "too big in Drive";
+      return false;
+    }
+    fetched = download(g, access, remote->id, remoteText, error);
+    return fetched;
+  };
+
+  // The base is the content both sides had after the last sync.
+  const bool baseKnown = e.id == remote->id;
+  bool remoteChanged = true;
+  if (baseKnown && !e.md5.empty()) {
+    remoteChanged = remote->md5 != e.md5;
+  } else if (baseKnown) {
+    // Synced by the one-way backup, which kept no MD5: compare contents.
+    if (!fetch()) return fail(job, error);
+    remoteChanged = fnv1a(remoteText) != e.hash;
+  }
+  e.id = remote->id;
+  const bool localChanged = !baseKnown || !hasLocal || localHash != e.hash;
+
+  if (!hasLocal) {
+    if (baseKnown && !remoteChanged) {
+      // Deleted on Moss and not changed in Drive: move Drive's copy to the trash.
+      if (!trash(g, access, remote->id, error)) return fail(job, error);
+      forget(e);
+      ++result.removed;
+      return;
+    }
+    // New or changed in Drive: bring it here.
+    if (!fetch()) return fail(job, error);
+    if (kind == Kind::Page) Storage.ensureDirectoryExists(WRITING_DIR);
+    if (!writeLocal(job.local, remoteText)) return fail(job, "could not write the card");
+    record(job, e, remoteText, remote->md5);
+    ++result.received;
+    return;
+  }
+  if (!localChanged && !remoteChanged) {
+    if (e.md5.empty()) record(job, e, local, remote->md5);  // first sync after the one-way backup
+    ++result.unchanged;
+    return;
+  }
+  if (!remoteChanged) {
+    push(job, e, local);
+    return;
+  }
+  if (!fetch()) return fail(job, error);
+  if (fnv1a(remoteText) == localHash) {
+    record(job, e, remoteText, remote->md5);  // same edit on both sides
+    ++result.unchanged;
+    return;
+  }
+  if (!localChanged) {
+    if (!writeLocal(job.local, remoteText)) return fail(job, "could not write the card");
+    record(job, e, remoteText, remote->md5);
+    ++result.received;
+    return;
+  }
+
+  // Both sides changed.
+  if (mergeable(kind)) {
+    std::string base;
+    const std::string path = basePath(job.key);
+    if (baseKnown && Storage.exists(path.c_str())) Storage.readFileToString("MOSS", path, MAX_FILE_BYTES, base);
+    const std::string merged =
+        kind == Kind::Tasks ? mossmerge::merge(base, local, remoteText, mossmerge::taskKey, mossmerge::combineTask)
+                            : mossmerge::merge(base, local, remoteText, mossmerge::wholeLine, mossmerge::keepLocal);
+    if (!writeLocal(job.local, merged)) return fail(job, "could not write the card");
+    if (push(job, e, merged)) {
+      --result.sent;
+      ++result.merged;
+    }
+    return;
+  }
+  // Keep both: ours replaces Drive's, and Drive's is saved as a new file.
+  if (push(job, e, local)) copies.push_back({kind, job.local, std::move(remoteText), job.parent});
+}
+
+void Syncer::keepCopies() {
+  for (auto& c : copies) {
+    std::string path;
+    if (c.kind == Kind::Page) {
+      path = MossPages::nextPath();
+    } else {
+      const size_t dot = c.from.rfind('.');
+      path = c.from.substr(0, dot) + " (Drive)" + c.from.substr(dot);
+    }
+    const std::string name = path.substr(path.rfind('/') + 1);
+    const Job job{c.kind == Kind::Page ? "writing/" + name : name, path, name, c.parent};
+    if (path.empty() || !writeLocal(path, c.content)) {
+      fail({"", "", c.from.substr(c.from.rfind('/') + 1), c.parent}, "could not save Drive's copy");
+      continue;
+    }
+    ++result.conflicts;
+    push(job, entry(job.key), c.content);
+  }
+  copies.clear();
+}
+
+const Remote* findRemote(const std::vector<Remote>& remotes, const std::string& id, const std::string& name) {
+  for (const auto& r : remotes) {
+    if (!id.empty() && r.id == id) return &r;
+  }
+  if (!id.empty()) return nullptr;  // our copy is gone; a same-named file is not ours to match
+  for (const auto& r : remotes) {
+    if (r.name == name) return &r;
+  }
+  return nullptr;
+}
+
+// Every file in one folder pair: on the card, in Drive, or remembered from the last sync.
+void syncFolder(Syncer& syncer, std::vector<Entry>& state, const char* dir, const std::string& prefix,
+                const std::string& parent, const std::vector<Remote>& remotes) {
+  std::vector<std::string> names;
+  listFiles(dir, names);
+  for (const auto& e : state) {
+    if (e.name.empty() || e.name[0] == '@' || e.name.compare(0, prefix.size(), prefix) != 0) continue;
+    const std::string n = e.name.substr(prefix.size());
+    if (n.find('/') == std::string::npos) names.push_back(n);
+  }
+  for (const auto& r : remotes) {
+    if (backedUp(r.name.c_str())) names.push_back(r.name);
+  }
+  std::sort(names.begin(), names.end());
+  names.erase(std::unique(names.begin(), names.end()), names.end());
+  for (const auto& n : names) {
+    const std::string key = prefix + n;
+    std::string id;
+    for (const auto& e : state) {
+      if (e.name == key) id = e.id;
+    }
+    syncer.file({key, std::string(dir) + "/" + n, n, &parent}, findRemote(remotes, id, n));
+  }
+}
+}  // namespace
+
+bool sync(SyncResult& result) {
   result = {};
   Config cfg;
   if (!loadConfig(cfg)) {
@@ -370,69 +713,50 @@ bool backup(BackupResult& result) {
 
   std::vector<Entry> state;
   loadState(state);
-  auto folderEntry = [&](const char* key) -> Entry& {
-    if (Entry* e = find(state, key)) return *e;
-    state.push_back({key, "", 0});
-    return state.back();
+  auto folderId = [&](const char* key) -> std::string {
+    for (const auto& e : state) {
+      if (e.name == key) return e.id;
+    }
+    return "";
   };
-  std::string rootId = folderEntry("@root").id;
-  if (!ensureFolder(g, access, ROOT_NAME, "", rootId, result.error)) return false;
-  if (folderEntry("@root").id != rootId) {
-    state.clear();  // new folder: every file goes up again
-    state.push_back({"@root", rootId, 0});
-    state.push_back({"@writing", "", 0});
-  }
-
-  struct Job {
-    std::string local;  // path on the card
-    std::string name;   // state key, e.g. "writing/page-001.md"
-    std::string driveName;
-    bool inWriting;
-  };
-  std::vector<Job> jobs;
-  std::vector<std::string> names;
-  listFiles("/moss", names);
-  for (const auto& n : names) jobs.push_back({"/moss/" + n, n, n, false});
-  names.clear();
-  listFiles("/moss/writing", names);
-  for (const auto& n : names) jobs.push_back({"/moss/writing/" + n, "writing/" + n, n, true});
-
-  if (!names.empty()) {
-    const std::string known = folderEntry("@writing").id;
-    std::string writingId = known;
-    if (!ensureFolder(g, access, "writing", rootId, writingId, result.error)) return false;
-    if (writingId != known) {
-      // New writing folder: its pages go up again.
-      for (auto& e : state) {
-        if (e.name.compare(0, 8, "writing/") == 0) e.id.clear();
+  auto setFolderId = [&](const char* key, const std::string& id) {
+    for (auto& e : state) {
+      if (e.name == key) {
+        e.id = id;
+        return;
       }
-      find(state, "@writing")->id = writingId;
     }
-  }
-  const std::string writingId = folderEntry("@writing").id;
+    state.push_back({key, id, 0, ""});
+  };
 
-  // Entries are added below while references to them are held.
-  state.reserve(state.size() + jobs.size());
-  for (const auto& job : jobs) {
-    std::string content;
-    if (!Storage.readFileToString("MOSS", job.local, MAX_FILE_BYTES, content)) content.clear();  // empty file
-    const uint32_t hash = fnv1a(content);
-    Entry& entry = folderEntry(job.name.c_str());
-    if (!entry.id.empty() && entry.hash == hash) {
-      ++result.unchanged;
-      continue;
-    }
-    std::string error;
-    if (upload(g, access, job.driveName, job.inWriting ? writingId : rootId, content, entry.id, error)) {
-      entry.hash = hash;
-      ++result.sent;
-    } else {
-      ++result.failed;
-      if (result.error.empty()) result.error = job.driveName + ": " + error;
-    }
+  std::string rootId = folderId("@root");
+  if (!ensureFolder(g, access, ROOT_NAME, "", rootId, result.error)) return false;
+  if (folderId("@root") != rootId) {
+    state.clear();  // new folder: every file goes up again
+    setFolderId("@root", rootId);
   }
+  std::string writingId = folderId("@writing");
+  const std::string knownWriting = writingId;
+  if (!ensureFolder(g, access, "writing", rootId, writingId, result.error)) return false;
+  if (writingId != knownWriting) {
+    // New writing folder: forget the old page ids so pages go up again.
+    for (auto& e : state) {
+      if (e.name.compare(0, 8, "writing/") == 0) e.id.clear();
+    }
+    setFolderId("@writing", writingId);
+  }
+
+  std::vector<Remote> rootFiles;
+  std::vector<Remote> writingFiles;
+  if (!listFolder(g, access, rootId, rootFiles, result.error)) return false;
+  if (!listFolder(g, access, writingId, writingFiles, result.error)) return false;
+
+  Storage.ensureDirectoryExists(BASE_DIR);
+  Syncer syncer(g, access, state, result);
+  syncFolder(syncer, state, "/moss", "", rootId, rootFiles);
+  syncFolder(syncer, state, WRITING_DIR, "writing/", writingId, writingFiles);
+  syncer.keepCopies();
   saveState(state);
   return true;
 }
-
 }  // namespace mossgoogle

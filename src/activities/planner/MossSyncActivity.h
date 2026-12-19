@@ -6,8 +6,8 @@
 #include "MossGoogle.h"
 #include "activities/UiListActivity.h"
 
-// Moss Google backup screen: sign in once with a code typed on a phone, then
-// "Back up now" copies /moss to the "Moss sync" folder in Google Drive.
+// Moss Google sync screen: sign in once with a code typed on a phone, then
+// "Sync now" brings /moss and the "Moss sync" folder in Drive up to date.
 class MossSyncActivity final : public UiListActivity {
  public:
   MossSyncActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -24,14 +24,14 @@ class MossSyncActivity final : public UiListActivity {
   int listCount() const override { return static_cast<int>(rowItems.size()); }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
-  const char* headerTitle() const override { return "Google backup"; }
+  const char* headerTitle() const override { return "Google sync"; }
 
   void rebuildRows();
   // Runs `next` once Wi-Fi is up and the clock is set, asking for a network if needed.
   void withNetwork(void (MossSyncActivity::*next)());
   void startSignIn();
   void pollSignIn();
-  void runBackup();
+  void runSync();
   void showBusy(const char* text);
   void showList(std::string message);
 

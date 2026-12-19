@@ -52,7 +52,7 @@ void MossSyncActivity::rebuildRows() {
     item.actionValue = static_cast<int16_t>(i);
     switch (rows[i]) {
       case Row::Setup:
-        item.label = "Set up Google backup";
+        item.label = "Set up Google sync";
         item.subtitle = "Put google.json in the moss folder on the SD card. See the setup guide.";
         break;
       case Row::SignIn:
@@ -61,8 +61,8 @@ void MossSyncActivity::rebuildRows() {
         item.bold = true;
         break;
       case Row::BackUp:
-        item.label = "Back up now";
-        item.subtitle = "Copies your tasks and pages to \"Moss sync\" in your Drive";
+        item.label = "Sync now";
+        item.subtitle = "Sends and gets changes to tasks, inbox and pages in \"Moss sync\" in your Drive";
         item.bold = true;
         break;
       case Row::SignOut:
@@ -157,7 +157,7 @@ void MossSyncActivity::pollSignIn() {
       code.intervalSec += 5;
       break;
     case mossgoogle::Poll::Done:
-      showList("Signed in. Choose Back up now.");
+      showList("Signed in. Choose Sync now.");
       return;
     case mossgoogle::Poll::Denied:
       showList("Sign-in was declined on the phone.");
@@ -172,22 +172,34 @@ void MossSyncActivity::pollSignIn() {
   nextPollMs = millis() + static_cast<unsigned long>(code.intervalSec) * 1000UL;
 }
 
-void MossSyncActivity::runBackup() {
-  showBusy("Backing up to Google Drive...");
-  mossgoogle::BackupResult result;
-  if (!mossgoogle::backup(result)) {
+void MossSyncActivity::runSync() {
+  showBusy("Syncing with Google Drive...");
+  mossgoogle::SyncResult result;
+  if (!mossgoogle::sync(result)) {
     showList(result.error);
     return;
   }
-  char text[160];
-  if (result.failed > 0) {
-    snprintf(text, sizeof(text), "Sent %d, %d failed. %s", result.sent, result.failed, result.error.c_str());
-  } else if (result.sent == 0) {
-    snprintf(text, sizeof(text), "Everything was already backed up (%d files).", result.unchanged);
+  // One short line for the screen, e.g. "Sent 2, got 1, merged 1. 14 up to date."
+  std::string text;
+  auto add = [&text](const int n, const char* what) {
+    if (n == 0) return;
+    text += text.empty() ? "" : ", ";
+    text += what;
+    text += ' ';
+    text += std::to_string(n);
+  };
+  add(result.sent, "Sent");
+  add(result.received, "got");
+  add(result.merged, "merged");
+  add(result.conflicts, "kept both of");
+  add(result.removed, "deleted");
+  if (text.empty()) {
+    text = "Everything was already in sync (" + std::to_string(result.unchanged) + " files).";
   } else {
-    snprintf(text, sizeof(text), "Backed up %d file%s. %d already up to date.", result.sent,
-             result.sent == 1 ? "" : "s", result.unchanged);
+    text += ". " + std::to_string(result.unchanged) + " already in sync.";
   }
+  if (result.conflicts > 0) text += " Changed on both sides: Drive's copy is saved as a new file.";
+  if (result.failed > 0) text = std::to_string(result.failed) + " failed: " + result.error + " " + text;
   showList(text);
 }
 
@@ -202,7 +214,7 @@ void MossSyncActivity::activateIndex(const int index) {
       withNetwork(&MossSyncActivity::startSignIn);
       break;
     case Row::BackUp:
-      withNetwork(&MossSyncActivity::runBackup);
+      withNetwork(&MossSyncActivity::runSync);
       break;
     case Row::SignOut:
       mossgoogle::signOut();

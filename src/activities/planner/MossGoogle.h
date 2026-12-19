@@ -2,9 +2,9 @@
 
 #include <string>
 
-// Moss backup to Google Drive. Signs in with Google's device flow (the user
-// types a short code on their phone) and copies the files in /moss to a
-// "Moss sync" folder in their Drive. One way only: Drive never changes Moss.
+// Moss sync with Google Drive. Signs in with Google's device flow (the user
+// types a short code on their phone) and keeps the files in /moss and the
+// "Moss sync" folder in their Drive the same, in both directions.
 //
 // The user's own OAuth client goes in /moss/google.json:
 //   {"client_id": "....apps.googleusercontent.com", "client_secret": "..."}
@@ -33,14 +33,19 @@ bool startSignIn(DeviceCode& out, std::string& error);
 // Checks once whether the user has entered the code. Saves the token on Done.
 Poll pollSignIn(const DeviceCode& code, std::string& error);
 
-struct BackupResult {
-  int sent = 0;       // files uploaded
-  int unchanged = 0;  // files already up to date
+struct SyncResult {
+  int sent = 0;       // uploaded to Drive
+  int received = 0;   // downloaded from Drive
+  int merged = 0;     // changed on both sides and merged (tasks, inbox)
+  int conflicts = 0;  // changed on both sides; Drive's copy kept as a new file
+  int removed = 0;    // deleted on one side, so deleted on the other
+  int unchanged = 0;
   int failed = 0;
   std::string error;  // first failure, for the screen
 };
-// Uploads every changed file in /moss. Returns false if nothing could be done
-// (no sign-in, no folder); per-file failures are counted in `result`.
-bool backup(BackupResult& result);
+// Brings /moss and the Drive folder up to date with each other. Returns false
+// if nothing could be done (no sign-in, no folder); per-file failures are
+// counted in `result`.
+bool sync(SyncResult& result);
 
 }  // namespace mossgoogle

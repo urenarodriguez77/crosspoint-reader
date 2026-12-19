@@ -98,7 +98,12 @@ void MossPlannerActivity::openBackup() {
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(sync), [this](const ActivityResult&) { requestUpdate(); });
+  // A sync can bring new tasks from Drive.
+  startActivityForResult(std::move(sync), [this](const ActivityResult&) {
+    MossTaskStore::load(tasks);
+    rebuildRows();
+    requestUpdate();
+  });
 }
 
 void MossPlannerActivity::rebuildRows() {
@@ -358,7 +363,7 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
   writing.action = ACTION_WRITING;
   screen.button(writing, fui::Rect{buttonX, static_cast<int16_t>(panel.y + PANEL_PAD), buttonW, BUTTON_H});
   fui::ButtonProps backup;
-  backup.label = "Google backup";
+  backup.label = "Google sync";
   backup.action = ACTION_BACKUP;
   screen.button(backup,
                 fui::Rect{buttonX, static_cast<int16_t>(panel.y + 2 * PANEL_PAD + BUTTON_H), buttonW, BUTTON_H});

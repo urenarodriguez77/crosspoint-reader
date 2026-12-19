@@ -37,11 +37,11 @@ summary ("Top 3: 1 of 3 done", "Later: 5 open").
 When the Top 3 is full, "Add to Top 3" replaces task 3. In `tasks.txt` a
 Top 3 task ends with ` #top1`, ` #top2` or ` #top3`.
 
-## Step 5: Google Drive backup
+## Step 5: Google Drive sync
 
-**Google backup** on the Today screen copies `tasks.txt` and your writing
-pages to a **Moss sync** folder in your Google Drive. It is one way: Drive
-never changes Moss.
+**Google sync** on the Today screen keeps `tasks.txt`, `inbox.txt` and your
+writing pages the same in Moss and in a **Moss sync** folder in your Google
+Drive (two way since step 7, see below).
 
 You set it up once (about 10 minutes; full steps are in the Drive doc
 "Moss – Google backup setup"):
@@ -53,9 +53,9 @@ You set it up once (about 10 minutes; full steps are in the Drive doc
    Moss asks you to sign in again.)
 2. Put `/moss/google.json` on the SD card:
    `{"client_id": "...", "client_secret": "..."}`
-3. In Moss: **Google backup** > **Sign in to Google**, then type the code
+3. In Moss: **Google sync** > **Sign in to Google**, then type the code
    it shows at the web address on your phone.
-4. **Back up now**. Only changed files are sent again.
+4. **Sync now**. Only changed files are sent or fetched.
 
 Moss asks only for access to files it creates (`drive.file`). The sign-in
 token and Drive ids live in `/moss/.sync/`; `google.json` is never uploaded.
@@ -65,7 +65,7 @@ so the clock is set from the internet first.
 ## Step 6: Brain dump
 
 Get thoughts out of your head fast, then sort them later. Thoughts are saved
-one per line in `/moss/inbox.txt` (Google backup includes it).
+one per line in `/moss/inbox.txt` (Google sync includes it).
 
 - Tap **Brain dump** on the Today screen to open the inbox.
 - With the keyboard, press **Ctrl+D** on the Today screen to start typing
@@ -85,6 +85,28 @@ one per line in `/moss/inbox.txt` (Google backup includes it).
 | Esc or Back | Back to Today |
 
 Adding to Top 3 when it is full replaces task 3 (it moves to Later).
+
+## Step 7: Two-way sync
+
+**Sync now** sends what changed on Moss and gets what changed in Drive.
+Change the files in the **Moss sync** folder with any plain-text editor
+(on a computer, or a phone app that edits files in Google Drive), then sync.
+
+| What happened since the last sync | What Sync now does |
+| --- | --- |
+| Changed on one side only | Copies it to the other side |
+| Tasks or inbox changed on both sides | Merges them task by task: new tasks from both sides stay, a task checked off on one side and pinned to Top 3 on the other keeps both changes |
+| A writing page changed on both sides | Keeps Moss's page, and saves Drive's version as a new page |
+| Deleted on Moss | Moves Drive's copy to the Drive trash (restore it there for 30 days) |
+| A page deleted in Drive | Deletes it on Moss, unless you changed it on Moss |
+| Tasks or inbox deleted in Drive | Uploads them again |
+
+Limits:
+
+- Google only lets Moss see files Moss made (`drive.file`). A new file you
+  make in Drive is not picked up; edit the files Moss made instead.
+- Do not convert a file to a Google Doc; Moss skips Google Docs.
+- Sync runs when you choose Sync now, not on its own.
 
 ## Bluetooth keyboard
 
