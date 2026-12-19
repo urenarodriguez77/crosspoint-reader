@@ -227,5 +227,18 @@ TEST(RadioVerdictS3Test, TheC61CountsRefusalsWithEnoughTotalMemoryTowardARestart
   EXPECT_EQ(radioVerdict(in, kC61Profile), Why::Ok);
 }
 
+// Fork: a typing screen starts the radio as Home does on the S3, so a linked keyboard can type.
+TEST(RadioVerdictS3Test, TextEntryStartsLikeHome) {
+  RadioInputs in = home(Phase::Idle);
+  in.where = Where::TextEntry;
+  EXPECT_EQ(radioVerdict(in, kS3Profile), Why::Ok);
+  in.hasBond = false;
+  EXPECT_EQ(radioVerdict(in, kS3Profile), Why::NotReading);
+  in.hasBond = true;
+  EXPECT_EQ(radioVerdict(in, kX3Profile), Why::NotReading);
+  in.phase = Phase::BeforeStart;
+  EXPECT_EQ(radioVerdict(in, kS3Profile), Why::Ok);
+}
+
 }  // namespace
 }  // namespace bleturner

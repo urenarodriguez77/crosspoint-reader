@@ -1,6 +1,7 @@
 #include "KeyboardEntryActivity.h"
 
 #include <BidiUtils.h>
+#include <BlePageTurner.h>
 #include <BoardConfig.h>
 #include <HalGPIO.h>
 #include <I18n.h>
@@ -548,7 +549,63 @@ fui::Rect KeyboardEntryActivity::keyboardRect() const {
                    static_cast<int16_t>(hasTouch ? pageHeight - y : height)};
 }
 
+bool KeyboardEntryActivity::handleBluetoothTyping() {
+  bleturner::TypedKey key;
+  bool changed = false;
+  while (bleturner::popTypedKey(key)) {
+    using S = bleturner::TypedSpecial;
+    if (key.ch != 0) {
+      const char out[2] = {key.ch, '\0'};
+      insertUtf8(out);
+      changed = true;
+      continue;
+    }
+    switch (key.special) {
+      case S::Enter:
+        onComplete(text);
+        return true;
+      case S::Escape:
+        onCancel();
+        return true;
+      case S::Backspace:
+        changed = backspaceUtf8() || changed;
+        break;
+      case S::Delete:
+        if (cursorPos < text.length()) {
+          text.erase(cursorPos, utf8Next(text, cursorPos) - cursorPos);
+          changed = true;
+        }
+        break;
+      case S::Left:
+        if (cursorPos > 0) cursorPos = utf8Prev(text, cursorPos);
+        changed = true;
+        break;
+      case S::Right:
+        if (cursorPos < text.length()) cursorPos = utf8Next(text, cursorPos);
+        changed = true;
+        break;
+      case S::Home:
+        cursorPos = 0;
+        changed = true;
+        break;
+      case S::End:
+        cursorPos = text.length();
+        changed = true;
+        break;
+      default:
+        break;
+    }
+  }
+  if (changed) {
+    hintVisible = false;
+    requestUpdate();
+  }
+  return false;
+}
+
 void KeyboardEntryActivity::loop() {
+  if (handleBluetoothTyping()) return;
+
   int tx = 0;
   int ty = 0;
 

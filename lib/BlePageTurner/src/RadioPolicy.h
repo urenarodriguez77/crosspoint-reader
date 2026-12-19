@@ -105,7 +105,7 @@ constexpr Why radioVerdict(const RadioInputs& in, const Profile& profile = activ
       // Pairing is the user asking for the radio now: the book's conditions do not apply.
       if (in.where == Where::PairingScreen) return Why::Ok;
       // S3: the stack goes in at Home, whose heap is whole, and the book inherits it.
-      if (in.where == Where::Home) {
+      if (in.where == Where::Home || in.where == Where::TextEntry) {
         if (profile.homeStartLargest == 0 || !in.hasBond) return Why::NotReading;
         if (!in.pageShown) return Why::PageNotShown;
         return in.idleStopped ? Why::IdleNoLink : Why::Ok;
@@ -125,7 +125,7 @@ constexpr Why radioVerdict(const RadioInputs& in, const Profile& profile = activ
       if (in.storageBusy) return Why::StorageBusy;
       // A start at Home needs the block the reader will want after the stack; a refusal there is HeapLow, which
       // never asks for a restart into the book (there is none to restart into).
-      if (in.where == Where::Home) {
+      if (in.where == Where::Home || in.where == Where::TextEntry) {
         return stackFits && in.heap.largestBlock >= profile.homeStartLargest ? Why::Ok : Why::HeapLow;
       }
       if (stackFits) return Why::Ok;
