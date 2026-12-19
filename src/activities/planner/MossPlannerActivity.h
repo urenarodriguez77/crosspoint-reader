@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "MossFocusLog.h"
 #include "MossTaskStore.h"
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
@@ -28,7 +29,7 @@ class MossPlannerActivity final : public UiListActivity {
   void onBackButton() override;
   bool takesBluetoothTyping() const override { return true; }
   // Bluetooth keyboard: arrows move, Enter checks off, typing starts a new task, Tab opens writing,
-  // Ctrl+D opens a brain dump.
+  // Ctrl+D opens a brain dump, Ctrl+F starts focus.
   bool handleCustomInput() override;
 #if FREEINK_CAP_TOUCH
   bool canSwipeDelete(int index) const override { return taskAt(index) >= 0; }
@@ -39,9 +40,11 @@ class MossPlannerActivity final : public UiListActivity {
   static constexpr freeink::ui::ActionId ACTION_WRITING = ACTION_USER;
   static constexpr freeink::ui::ActionId ACTION_BACKUP = ACTION_USER + 1;
   static constexpr freeink::ui::ActionId ACTION_DUMP = ACTION_USER + 2;
+  static constexpr freeink::ui::ActionId ACTION_FOCUS = ACTION_USER + 3;
   static void writingTrampoline(const freeink::ui::ActionEvent& event, void* user);
   static void backupTrampoline(const freeink::ui::ActionEvent& event, void* user);
   static void dumpTrampoline(const freeink::ui::ActionEvent& event, void* user);
+  static void focusTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
   // Task index shown in a row, or -1 for the "+ Add task" row.
   int taskAt(int row) const { return row >= 0 && row < static_cast<int>(rowTask.size()) ? rowTask[row] : -1; }
@@ -50,6 +53,9 @@ class MossPlannerActivity final : public UiListActivity {
   void openBackup();
   // Opens the brain dump inbox, or with quickCapture the typing screen straight away.
   void openDump(bool quickCapture);
+  // Opens the focus prompt for the selected open task, if any.
+  void openFocus();
+  void reloadTasks();
   void openEditor(int index, std::string initial = {});
   void openTaskMenu(int task);
   // Puts a task in Top 3 slot 1..3 (the slot's old task moves to Later), or 0 to unpin.
@@ -59,6 +65,7 @@ class MossPlannerActivity final : public UiListActivity {
   void rebuildRows();
 
   std::vector<MossTask> tasks;
+  MossFocusLog::Stats focusStats;
   // Rows point into `tasks` and `rowLabels`; rebuilt whenever `tasks` changes.
   std::vector<freeink::ui::ListItem> rowItems;
   std::vector<int> rowTask;

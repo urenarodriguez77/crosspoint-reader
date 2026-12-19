@@ -108,6 +108,28 @@ Limits:
 - Do not convert a file to a Google Doc; Moss skips Google Docs.
 - Sync runs when you choose Sync now, not on its own.
 
+## Step 8: Focus timer and XP
+
+Tap **Focus** on the Today screen (or press **Ctrl+F**). The task you had
+selected is filled in; tap **Focus on** to change it. Then pick 15, 25, 45 or
+60 minutes, or **Other time** (1 to 180).
+
+- The screen shows the minutes left in big numbers and a progress bar. It
+  updates once a minute, and the device stays awake until the block ends.
+- To stop early, press Back or tap the screen twice. The minutes you did still
+  count.
+- At the end you see the XP you earned and your level.
+
+| XP rule | |
+| --- | --- |
+| Each focused minute | 1 XP |
+| Finishing the whole block | +5 XP |
+| Level 1 to 2 | 60 XP |
+| Each next level | 30 XP more than the last (90, 120, 150...) |
+
+Blocks are saved in `/moss/focus-log.csv` (time, minutes, planned, finished,
+task). XP is worked out from this file, and Google sync merges it line by line.
+
 ## Bluetooth keyboard
 
 Pair the keyboard once in **Settings → Bluetooth Page Turner** and keep
@@ -120,6 +142,7 @@ in Moss and on the typing screen, so the keyboard stays linked.
 | Move | Up / Down arrows |
 | Check / uncheck | Enter or Space |
 | Brain dump | Ctrl+D |
+| Focus | Ctrl+F |
 
 | On the typing screen | Key |
 | --- | --- |

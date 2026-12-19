@@ -10,6 +10,8 @@
 
 #include "MappedInputManager.h"
 #include "MossDumpActivity.h"
+#include "MossFocusActivity.h"
+#include "MossFocusLog.h"
 #include "MossInboxActivity.h"
 #include "MossOrientation.h"
 #include "MossSyncActivity.h"
@@ -26,8 +28,8 @@ constexpr const char* ADD_LABEL = "+ Add task";
 constexpr int PANEL_PERCENT = 32;
 constexpr int PANEL_GAP = 16;
 constexpr int PANEL_PAD = 12;
-constexpr int16_t BUTTON_H = 52;
-constexpr int BUTTON_COUNT = 3;
+constexpr int16_t BUTTON_H = 46;
+constexpr int BUTTON_COUNT = 4;
 constexpr uint8_t CTRL_MASK = 0x11;  // left or right Ctrl in HID modifier bits
 }  // namespace
 
@@ -40,7 +42,9 @@ void MossPlannerActivity::onEnter() {
   app.on(ACTION_WRITING, &MossPlannerActivity::writingTrampoline, this);
   app.on(ACTION_BACKUP, &MossPlannerActivity::backupTrampoline, this);
   app.on(ACTION_DUMP, &MossPlannerActivity::dumpTrampoline, this);
+  app.on(ACTION_FOCUS, &MossPlannerActivity::focusTrampoline, this);
   MossTaskStore::load(tasks);
+  focusStats = MossFocusLog::load();
   rebuildRows();
   // Start on the first open task (Top 3 first) so the next thing to do is selected.
   nav.selected = 0;
@@ -71,6 +75,30 @@ void MossPlannerActivity::dumpTrampoline(const fui::ActionEvent&, void* user) {
   static_cast<MossPlannerActivity*>(user)->openDump(false);
 }
 
+void MossPlannerActivity::reloadTasks() {
+  focusStats = MossFocusLog::load();
+  MossTaskStore::load(tasks);
+  rebuildRows();
+  requestUpdate();
+}
+
+void MossPlannerActivity::focusTrampoline(const fui::ActionEvent&, void* user) {
+  static_cast<MossPlannerActivity*>(user)->openFocus();
+}
+
+void MossPlannerActivity::openFocus() {
+  const int t = taskAt(nav.selected);
+  auto focus = makeUniqueNoThrow<MossFocusActivity>(renderer, mappedInput,
+                                                    t >= 0 && !tasks[t].done ? tasks[t].text : std::string());
+  if (!focus) {
+    LOG_ERR("MOSS", "OOM: focus");
+    return;
+  }
+  app.clearTapFlash();
+  // Back from focus with new XP for the summary.
+  startActivityForResult(std::move(focus), [this](const ActivityResult&) { reloadTasks(); });
+}
+
 void MossPlannerActivity::openDump(const bool quickCapture) {
   std::unique_ptr<Activity> next;
   if (quickCapture) {
@@ -84,11 +112,7 @@ void MossPlannerActivity::openDump(const bool quickCapture) {
   }
   app.clearTapFlash();
   // Sorting thoughts can add tasks, so reload the list on return.
-  startActivityForResult(std::move(next), [this](const ActivityResult&) {
-    MossTaskStore::load(tasks);
-    rebuildRows();
-    requestUpdate();
-  });
+  startActivityForResult(std::move(next), [this](const ActivityResult&) { reloadTasks(); });
 }
 
 void MossPlannerActivity::openBackup() {
@@ -99,11 +123,7 @@ void MossPlannerActivity::openBackup() {
   }
   app.clearTapFlash();
   // A sync can bring new tasks from Drive.
-  startActivityForResult(std::move(sync), [this](const ActivityResult&) {
-    MossTaskStore::load(tasks);
-    rebuildRows();
-    requestUpdate();
-  });
+  startActivityForResult(std::move(sync), [this](const ActivityResult&) { reloadTasks(); });
 }
 
 void MossPlannerActivity::rebuildRows() {
@@ -268,6 +288,10 @@ bool MossPlannerActivity::handleCustomInput() {
         openDump(true);
         return true;
       }
+      if (key.ch == 'f' || key.ch == 'F') {
+        openFocus();
+        return true;
+      }
       continue;  // other shortcuts are not text
     }
     if (key.ch >= '0' && key.ch <= '3') {
@@ -372,6 +396,11 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
   dump.action = ACTION_DUMP;
   screen.button(dump,
                 fui::Rect{buttonX, static_cast<int16_t>(panel.y + 3 * PANEL_PAD + 2 * BUTTON_H), buttonW, BUTTON_H});
+  fui::ButtonProps focus;
+  focus.label = "Focus";
+  focus.action = ACTION_FOCUS;
+  screen.button(focus,
+                fui::Rect{buttonX, static_cast<int16_t>(panel.y + 4 * PANEL_PAD + 3 * BUTTON_H), buttonW, BUTTON_H});
 
   fui::ListProps props;
   props.items = rowItems.data();
@@ -403,8 +432,14 @@ void MossPlannerActivity::drawFooter() {
   y += lineH + 4;
   snprintf(line, sizeof(line), "Later: %d open", laterOpen);
   renderer.drawText(UI_12_FONT_ID, x, y, line);
+  y += lineH + 4;
+  snprintf(line, sizeof(line), "Level %d  -  %d/%d XP", focusStats.level, focusStats.xpInLevel, focusStats.xpForLevel);
+  renderer.drawText(UI_12_FONT_ID, x, y, line);
+  // The hint only shows when there is room under the buttons.
+  const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
   y += lineH * 2;
+  if (y + 2 * smallH > panel.y + panel.height) return;
   renderer.drawText(SMALL_FONT_ID, x, y, "Hold a task for Top 3,");
-  y += renderer.getLineHeight(SMALL_FONT_ID);
+  y += smallH;
   renderer.drawText(SMALL_FONT_ID, x, y, "edit or delete.");
 }
