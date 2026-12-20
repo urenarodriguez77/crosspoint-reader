@@ -9,10 +9,12 @@
 #include <cstdio>
 #include <string>
 
+#include "FreeInkUIIcon.h"
 #include "MappedInputManager.h"
 #include "MossDumpActivity.h"
 #include "MossFocusActivity.h"
 #include "MossFocusLog.h"
+#include "MossIcons.h"
 #include "MossInboxActivity.h"
 #include "MossOrientation.h"
 #include "MossRoutines.h"
@@ -31,8 +33,11 @@ constexpr const char* ADD_LABEL = "+ Add task";
 constexpr int PANEL_PERCENT = 32;
 constexpr int PANEL_GAP = 16;
 constexpr int PANEL_PAD = 10;
-constexpr int16_t BUTTON_H = 42;
-constexpr int BUTTON_COUNT = 5;
+constexpr int16_t BUTTON_H = 56;
+constexpr int GRID_COLUMNS = 3;
+constexpr int GRID_ROWS = 2;  // five icon buttons
+constexpr int GRID_GAP = 8;
+constexpr int STAT_ICON = 20;
 constexpr uint8_t CTRL_MASK = 0x11;  // left or right Ctrl in HID modifier bits
 }  // namespace
 
@@ -419,32 +424,26 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
   panel = fui::Rect{static_cast<int16_t>(body.right() - panelW), body.y, panelW, body.height};
   screen.insetContent(fui::Insets{0, static_cast<int16_t>(panelW + PANEL_GAP), 0, 0});
 
-  const auto buttonX = static_cast<int16_t>(panel.x + PANEL_PAD);
-  const auto buttonW = static_cast<int16_t>(panel.width - 2 * PANEL_PAD);
-  fui::ButtonProps writing;
-  writing.label = "Writing";
-  writing.action = ACTION_WRITING;
-  screen.button(writing, fui::Rect{buttonX, static_cast<int16_t>(panel.y + PANEL_PAD), buttonW, BUTTON_H});
-  fui::ButtonProps backup;
-  backup.label = "Google sync";
-  backup.action = ACTION_BACKUP;
-  screen.button(backup,
-                fui::Rect{buttonX, static_cast<int16_t>(panel.y + 2 * PANEL_PAD + BUTTON_H), buttonW, BUTTON_H});
-  fui::ButtonProps dump;
-  dump.label = "Brain dump";
-  dump.action = ACTION_DUMP;
-  screen.button(dump,
-                fui::Rect{buttonX, static_cast<int16_t>(panel.y + 3 * PANEL_PAD + 2 * BUTTON_H), buttonW, BUTTON_H});
-  fui::ButtonProps focus;
-  focus.label = "Focus";
-  focus.action = ACTION_FOCUS;
-  screen.button(focus,
-                fui::Rect{buttonX, static_cast<int16_t>(panel.y + 4 * PANEL_PAD + 3 * BUTTON_H), buttonW, BUTTON_H});
-  fui::ButtonProps routinesButton;
-  routinesButton.label = "Routines";
-  routinesButton.action = ACTION_ROUTINES;
-  screen.button(routinesButton,
-                fui::Rect{buttonX, static_cast<int16_t>(panel.y + 5 * PANEL_PAD + 4 * BUTTON_H), buttonW, BUTTON_H});
+  // Icon buttons in a grid; tasks keep the room text would take.
+  struct PanelButton {
+    const freeink::Icon& icon;
+    fui::ActionId action;
+  };
+  static const PanelButton buttons[] = {
+      {icon_moss_writing_32, ACTION_WRITING},   {icon_moss_dump_32, ACTION_DUMP},   {icon_moss_focus_32, ACTION_FOCUS},
+      {icon_moss_routines_32, ACTION_ROUTINES}, {icon_moss_sync_32, ACTION_BACKUP},
+  };
+  const int cellW = (panel.width - 2 * PANEL_PAD - (GRID_COLUMNS - 1) * GRID_GAP) / GRID_COLUMNS;
+  for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
+    const int col = static_cast<int>(i) % GRID_COLUMNS;
+    const int row = static_cast<int>(i) / GRID_COLUMNS;
+    fui::ButtonProps button;
+    button.icon = fui::bitmapFromIcon(buttons[i].icon);
+    button.action = buttons[i].action;
+    screen.button(button, fui::Rect{static_cast<int16_t>(panel.x + PANEL_PAD + col * (cellW + GRID_GAP)),
+                                    static_cast<int16_t>(panel.y + PANEL_PAD + row * (BUTTON_H + GRID_GAP)),
+                                    static_cast<int16_t>(cellW), BUTTON_H});
+  }
 
   fui::ListProps props;
   props.items = rowItems.data();
@@ -461,36 +460,55 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
 void MossPlannerActivity::drawFooter() {
   UiListActivity::drawFooter();
   if (panel.empty()) return;
-  // Divider and summary under the buttons.
   renderer.fillRect(panel.x - PANEL_GAP / 2, panel.y, 1, panel.height);
-  const int x = panel.x + PANEL_PAD;
-  int y = panel.y + BUTTON_COUNT * (PANEL_PAD + BUTTON_H) + 2 * PANEL_PAD;
-  const int bottom = panel.y + panel.height;
-  // Each line is drawn only if it fits above the bottom of the panel.
-  auto addLine = [&](const int font, const char* text, const EpdFontFamily::Style style, const int gap) {
-    const int h = renderer.getLineHeight(font);
-    if (y + h > bottom) return false;
-    renderer.drawText(font, x, y, text, true, style);
-    y += h + gap;
-    return true;
-  };
-  char line[48];
-  if (topCount > 0) {
-    snprintf(line, sizeof(line), "Top 3: %d of %d done", topDone, topCount);
-  } else {
-    snprintf(line, sizeof(line), "No Top 3 yet");
+  const int left = panel.x + PANEL_PAD;
+  const int width = panel.width - 2 * PANEL_PAD;
+  int y = panel.y + PANEL_PAD + GRID_ROWS * (BUTTON_H + GRID_GAP) + PANEL_PAD;
+  renderer.fillRect(left, y, width, 1);
+  y += PANEL_PAD + 4;
+
+  // Stats as icon + number, two per row.
+  const int textH = renderer.getLineHeight(UI_12_FONT_ID);
+  const int rowH = std::max(textH, static_cast<int>(STAT_ICON)) + 10;
+  const int cellW = width / 2;
+  char topText[12];
+  char laterText[12];
+  char levelText[12];
+  char routineText[12];
+  snprintf(topText, sizeof(topText), "%d/%d", topDone, topCount);
+  snprintf(laterText, sizeof(laterText), "%d", laterOpen);
+  snprintf(levelText, sizeof(levelText), "Lv %d", focusStats.level);
+  snprintf(routineText, sizeof(routineText), "%d/%d", routineDone, routineSteps);
+  const struct {
+    const freeink::Icon& icon;
+    const char* text;
+  } stats[] = {{icon_moss_top_20, topText},
+               {icon_moss_later_20, laterText},
+               {icon_moss_xp_20, levelText},
+               {icon_moss_routines_20, routineText}};
+  for (size_t i = 0; i < sizeof(stats) / sizeof(stats[0]); ++i) {
+    const int x = left + static_cast<int>(i % 2) * cellW;
+    const int rowY = y + static_cast<int>(i / 2) * rowH;
+    if (rowY + rowH > panel.y + panel.height) return;
+    drawPanelIcon(stats[i].icon, x, rowY + (textH - STAT_ICON) / 2);
+    renderer.drawText(UI_12_FONT_ID, x + STAT_ICON + 6, rowY, stats[i].text, true, EpdFontFamily::BOLD);
   }
-  if (!addLine(UI_12_FONT_ID, line, EpdFontFamily::BOLD, 4)) return;
-  snprintf(line, sizeof(line), "Later: %d open", laterOpen);
-  if (!addLine(UI_12_FONT_ID, line, EpdFontFamily::REGULAR, 4)) return;
-  snprintf(line, sizeof(line), "Level %d  -  %d/%d XP", focusStats.level, focusStats.xpInLevel, focusStats.xpForLevel);
-  if (!addLine(UI_12_FONT_ID, line, EpdFontFamily::REGULAR, 4)) return;
-  if (routineSteps > 0) {
-    snprintf(line, sizeof(line), "Routines: %d of %d today", routineDone, routineSteps);
-    if (!addLine(UI_12_FONT_ID, line, EpdFontFamily::REGULAR, 4)) return;
+  y += 2 * rowH;
+
+  // XP towards the next level, as a bar under the stats.
+  constexpr int BAR_H = 8;
+  if (y + BAR_H > panel.y + panel.height) return;
+  renderer.drawRect(left, y, width, BAR_H);
+  const int filled = (width - 4) * focusStats.xpInLevel / std::max(1, focusStats.xpForLevel);
+  renderer.fillRect(left + 2, y + 2, filled, BAR_H - 4);
+}
+
+// Draws a 1-bpp Moss icon (bit 0 = ink) at its native size.
+void MossPlannerActivity::drawPanelIcon(const freeink::Icon& icon, const int x, const int y) const {
+  const int rowBytes = (icon.w + 7) / 8;
+  for (int row = 0; row < icon.h; ++row) {
+    for (int col = 0; col < icon.w; ++col) {
+      if (((icon.bits[row * rowBytes + (col >> 3)] >> (7 - (col & 7))) & 1) == 0) renderer.drawPixel(x + col, y + row);
+    }
   }
-  y += renderer.getLineHeight(UI_12_FONT_ID);
-  if (y + 2 * renderer.getLineHeight(SMALL_FONT_ID) > bottom) return;  // the hint shows whole or not at all
-  addLine(SMALL_FONT_ID, "Hold a task for Top 3,", EpdFontFamily::REGULAR, 0);
-  addLine(SMALL_FONT_ID, "edit or delete.", EpdFontFamily::REGULAR, 0);
 }

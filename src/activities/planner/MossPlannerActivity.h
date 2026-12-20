@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "Icon.h"
 #include "MossFocusLog.h"
 #include "MossTaskStore.h"
 #include "activities/UiListActivity.h"
@@ -37,6 +38,7 @@ class MossPlannerActivity final : public UiListActivity {
   void swipeDelete(int index) override;
 #endif
   void drawFooter() override;
+  void drawPanelIcon(const freeink::Icon& icon, int x, int y) const;
 
   static constexpr freeink::ui::ActionId ACTION_WRITING = ACTION_USER;
   static constexpr freeink::ui::ActionId ACTION_BACKUP = ACTION_USER + 1;

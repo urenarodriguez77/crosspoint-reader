@@ -1,0 +1,10 @@
+# Source list for MossIcons.h: freeink-sdk/libs/assets/Icons/tools/gen_icons.py --manifest this --sizes 20,32
+# Moss planner side panel (Today screen)
+moss_writing = pen-line
+moss_sync = refresh-cw
+moss_dump = brain
+moss_focus = timer
+moss_routines = list-checks
+moss_top = star
+moss_later = list
+moss_xp = zap

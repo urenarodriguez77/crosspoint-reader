@@ -37,6 +37,18 @@ summary ("Top 3: 1 of 3 done", "Later: 5 open").
 When the Top 3 is full, "Add to Top 3" replaces task 3. In `tasks.txt` a
 Top 3 task ends with ` #top1`, ` #top2` or ` #top3`.
 
+### Today side panel (icons)
+
+| Icon | Button | Icon | Number shown |
+| --- | --- | --- | --- |
+| Pen | Writing | Star | Top 3 done / Top 3 |
+| Brain | Brain dump | List | Later tasks open |
+| Timer | Focus | Lightning | Focus level; the bar under it is XP to the next level |
+| Checklist | Routines | Checklist | Routine steps done today / all steps |
+| Arrows | Google sync | | |
+
+Icons are Lucide icons (`MossIcons.h`, made with the SDK's `gen_icons.py`).
+
 ## Step 5: Google Drive sync
 
 **Google sync** on the Today screen keeps `tasks.txt`, `inbox.txt` and your
