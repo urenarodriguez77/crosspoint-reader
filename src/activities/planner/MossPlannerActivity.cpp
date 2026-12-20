@@ -16,6 +16,7 @@
 #include "MossFocusLog.h"
 #include "MossIcons.h"
 #include "MossInboxActivity.h"
+#include "MossMoodActivity.h"
 #include "MossOrientation.h"
 #include "MossRoutines.h"
 #include "MossRoutinesActivity.h"
@@ -35,7 +36,7 @@ constexpr int PANEL_GAP = 16;
 constexpr int PANEL_PAD = 10;
 constexpr int16_t BUTTON_H = 56;
 constexpr int GRID_COLUMNS = 3;
-constexpr int GRID_ROWS = 2;  // five icon buttons
+constexpr int GRID_ROWS = 2;  // six icon buttons
 constexpr int GRID_GAP = 8;
 constexpr int STAT_ICON = 20;
 constexpr uint8_t CTRL_MASK = 0x11;  // left or right Ctrl in HID modifier bits
@@ -52,6 +53,7 @@ void MossPlannerActivity::onEnter() {
   app.on(ACTION_DUMP, &MossPlannerActivity::dumpTrampoline, this);
   app.on(ACTION_FOCUS, &MossPlannerActivity::focusTrampoline, this);
   app.on(ACTION_ROUTINES, &MossPlannerActivity::routinesTrampoline, this);
+  app.on(ACTION_MOOD, &MossPlannerActivity::moodTrampoline, this);
   MossTaskStore::load(tasks);
   focusStats = MossFocusLog::load();
   loadRoutineProgress();
@@ -106,6 +108,20 @@ void MossPlannerActivity::loadRoutineProgress() {
       if (std::find(checks.begin(), checks.end(), MossRoutines::key(r.name, step)) != checks.end()) ++routineDone;
     }
   }
+}
+
+void MossPlannerActivity::moodTrampoline(const fui::ActionEvent&, void* user) {
+  static_cast<MossPlannerActivity*>(user)->openMood();
+}
+
+void MossPlannerActivity::openMood() {
+  auto mood = makeUniqueNoThrow<MossMoodActivity>(renderer, mappedInput);
+  if (!mood) {
+    LOG_ERR("MOSS", "OOM: mood");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(mood), [this](const ActivityResult&) { requestUpdate(); });
 }
 
 void MossPlannerActivity::routinesTrampoline(const fui::ActionEvent&, void* user) {
@@ -336,6 +352,10 @@ bool MossPlannerActivity::handleCustomInput() {
         openRoutines();
         return true;
       }
+      if (key.ch == 'e' || key.ch == 'E') {
+        openMood();
+        return true;
+      }
       continue;  // other shortcuts are not text
     }
     if (key.ch >= '0' && key.ch <= '3') {
@@ -430,8 +450,8 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
     fui::ActionId action;
   };
   static const PanelButton buttons[] = {
-      {icon_moss_writing_32, ACTION_WRITING},   {icon_moss_dump_32, ACTION_DUMP},   {icon_moss_focus_32, ACTION_FOCUS},
-      {icon_moss_routines_32, ACTION_ROUTINES}, {icon_moss_sync_32, ACTION_BACKUP},
+      {icon_moss_writing_32, ACTION_WRITING},   {icon_moss_dump_32, ACTION_DUMP}, {icon_moss_focus_32, ACTION_FOCUS},
+      {icon_moss_routines_32, ACTION_ROUTINES}, {icon_moss_mood_32, ACTION_MOOD}, {icon_moss_sync_32, ACTION_BACKUP},
   };
   const int cellW = (panel.width - 2 * PANEL_PAD - (GRID_COLUMNS - 1) * GRID_GAP) / GRID_COLUMNS;
   for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {

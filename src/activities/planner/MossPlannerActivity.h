@@ -31,7 +31,7 @@ class MossPlannerActivity final : public UiListActivity {
   bool takesBluetoothTyping() const override { return true; }
   // Bluetooth keyboard: arrows move, Enter checks off, typing starts a new task, Tab opens writing,
   // Ctrl+D opens a brain dump, Ctrl+F starts focus,
-  // Ctrl+R opens routines.
+  // Ctrl+R opens routines, Ctrl+E energy and mood.
   bool handleCustomInput() override;
 #if FREEINK_CAP_TOUCH
   bool canSwipeDelete(int index) const override { return taskAt(index) >= 0; }
@@ -45,11 +45,13 @@ class MossPlannerActivity final : public UiListActivity {
   static constexpr freeink::ui::ActionId ACTION_DUMP = ACTION_USER + 2;
   static constexpr freeink::ui::ActionId ACTION_FOCUS = ACTION_USER + 3;
   static constexpr freeink::ui::ActionId ACTION_ROUTINES = ACTION_USER + 4;
+  static constexpr freeink::ui::ActionId ACTION_MOOD = ACTION_USER + 5;
   static void writingTrampoline(const freeink::ui::ActionEvent& event, void* user);
   static void backupTrampoline(const freeink::ui::ActionEvent& event, void* user);
   static void dumpTrampoline(const freeink::ui::ActionEvent& event, void* user);
   static void focusTrampoline(const freeink::ui::ActionEvent& event, void* user);
   static void routinesTrampoline(const freeink::ui::ActionEvent& event, void* user);
+  static void moodTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
   // Task index shown in a row, or -1 for the "+ Add task" row.
   int taskAt(int row) const { return row >= 0 && row < static_cast<int>(rowTask.size()) ? rowTask[row] : -1; }
@@ -61,6 +63,7 @@ class MossPlannerActivity final : public UiListActivity {
   // Opens the focus prompt for the selected open task, if any.
   void openFocus();
   void openRoutines();
+  void openMood();
   void loadRoutineProgress();
   void reloadTasks();
   void openEditor(int index, std::string initial = {});

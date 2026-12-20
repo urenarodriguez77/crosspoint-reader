@@ -45,6 +45,7 @@ Top 3 task ends with ` #top1`, ` #top2` or ` #top3`.
 | Brain | Brain dump | List | Later tasks open |
 | Timer | Focus | Lightning | Focus level; the bar under it is XP to the next level |
 | Checklist | Routines | Checklist | Routine steps done today / all steps |
+| Heart | Energy & mood | | |
 | Arrows | Google sync | | |
 
 Icons are Lucide icons (`MossIcons.h`, made with the SDK's `gen_icons.py`).
@@ -161,6 +162,22 @@ per line), which you can also edit in Drive. Each check is a line in
 `/moss/routine-log.txt` (date, routine, step), kept for about 40 days for
 streaks later. Google sync merges the log line by line.
 
+## Step 10: Energy and mood
+
+Tap the heart on the Today screen (or press **Ctrl+E**).
+
+- Tap one of five batteries for energy (drained to charged) and one of five
+  faces for mood (awful to great). Tap a picked one again to clear it. You
+  can save just one of the two.
+- **Save check-in** (or Enter) saves it with the time. Check in as often as
+  you like.
+- Recent check-ins are listed under the buttons. On the right, a chart shows
+  the last 7 days: a black bar for average energy and a gray bar for average
+  mood, with today's letter in bold.
+
+Check-ins are saved in `/moss/mood-log.txt` (time, energy, mood; the newest
+1000 are kept). Google sync merges it line by line.
+
 ## Bluetooth keyboard
 
 Pair the keyboard once in **Settings → Bluetooth Page Turner** and keep
@@ -175,6 +192,7 @@ in Moss and on the typing screen, so the keyboard stays linked.
 | Brain dump | Ctrl+D |
 | Focus | Ctrl+F |
 | Routines | Ctrl+R |
+| Energy & mood | Ctrl+E |
 
 | On the typing screen | Key |
 | --- | --- |
