@@ -48,12 +48,7 @@ MossPlannerActivity::MossPlannerActivity(GfxRenderer& renderer, MappedInputManag
 void MossPlannerActivity::onEnter() {
   MossOrientation::enter(renderer);
   UiListActivity::onEnter();
-  app.on(ACTION_WRITING, &MossPlannerActivity::writingTrampoline, this);
-  app.on(ACTION_BACKUP, &MossPlannerActivity::backupTrampoline, this);
-  app.on(ACTION_DUMP, &MossPlannerActivity::dumpTrampoline, this);
-  app.on(ACTION_FOCUS, &MossPlannerActivity::focusTrampoline, this);
-  app.on(ACTION_ROUTINES, &MossPlannerActivity::routinesTrampoline, this);
-  app.on(ACTION_MOOD, &MossPlannerActivity::moodTrampoline, this);
+  app.on(ACTION_PANEL, &MossPlannerActivity::panelTrampoline, this);
   MossTaskStore::load(tasks);
   focusStats = MossFocusLog::load();
   loadRoutineProgress();
@@ -73,18 +68,6 @@ void MossPlannerActivity::onExit() {
   taskMenu.dismiss();
   UiListActivity::onExit();
   MossOrientation::leave(renderer);
-}
-
-void MossPlannerActivity::writingTrampoline(const fui::ActionEvent&, void* user) {
-  static_cast<MossPlannerActivity*>(user)->openWriting();
-}
-
-void MossPlannerActivity::backupTrampoline(const fui::ActionEvent&, void* user) {
-  static_cast<MossPlannerActivity*>(user)->openBackup();
-}
-
-void MossPlannerActivity::dumpTrampoline(const fui::ActionEvent&, void* user) {
-  static_cast<MossPlannerActivity*>(user)->openDump(false);
 }
 
 void MossPlannerActivity::reloadTasks() {
@@ -110,10 +93,6 @@ void MossPlannerActivity::loadRoutineProgress() {
   }
 }
 
-void MossPlannerActivity::moodTrampoline(const fui::ActionEvent&, void* user) {
-  static_cast<MossPlannerActivity*>(user)->openMood();
-}
-
 void MossPlannerActivity::openMood() {
   auto mood = makeUniqueNoThrow<MossMoodActivity>(renderer, mappedInput);
   if (!mood) {
@@ -124,10 +103,6 @@ void MossPlannerActivity::openMood() {
   startActivityForResult(std::move(mood), [this](const ActivityResult&) { requestUpdate(); });
 }
 
-void MossPlannerActivity::routinesTrampoline(const fui::ActionEvent&, void* user) {
-  static_cast<MossPlannerActivity*>(user)->openRoutines();
-}
-
 void MossPlannerActivity::openRoutines() {
   auto routines = makeUniqueNoThrow<MossRoutinesActivity>(renderer, mappedInput);
   if (!routines) {
@@ -136,10 +111,6 @@ void MossPlannerActivity::openRoutines() {
   }
   app.clearTapFlash();
   startActivityForResult(std::move(routines), [this](const ActivityResult&) { reloadTasks(); });
-}
-
-void MossPlannerActivity::focusTrampoline(const fui::ActionEvent&, void* user) {
-  static_cast<MossPlannerActivity*>(user)->openFocus();
 }
 
 void MossPlannerActivity::openFocus() {
@@ -169,6 +140,32 @@ void MossPlannerActivity::openDump(const bool quickCapture) {
   app.clearTapFlash();
   // Sorting thoughts can add tasks, so reload the list on return.
   startActivityForResult(std::move(next), [this](const ActivityResult&) { reloadTasks(); });
+}
+
+void MossPlannerActivity::panelTrampoline(const fui::ActionEvent& event, void* user) {
+  auto* self = static_cast<MossPlannerActivity*>(user);
+  switch (event.value) {
+    case PANEL_WRITING:
+      self->openWriting();
+      break;
+    case PANEL_DUMP:
+      self->openDump(false);
+      break;
+    case PANEL_FOCUS:
+      self->openFocus();
+      break;
+    case PANEL_ROUTINES:
+      self->openRoutines();
+      break;
+    case PANEL_MOOD:
+      self->openMood();
+      break;
+    case PANEL_SYNC:
+      self->openBackup();
+      break;
+    default:
+      break;
+  }
 }
 
 void MossPlannerActivity::openBackup() {
@@ -445,13 +442,13 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
   screen.insetContent(fui::Insets{0, static_cast<int16_t>(panelW + PANEL_GAP), 0, 0});
 
   // Icon buttons in a grid; tasks keep the room text would take.
-  struct PanelButton {
+  struct PanelIcon {
     const freeink::Icon& icon;
-    fui::ActionId action;
+    PanelButton which;
   };
-  static const PanelButton buttons[] = {
-      {icon_moss_writing_32, ACTION_WRITING},   {icon_moss_dump_32, ACTION_DUMP}, {icon_moss_focus_32, ACTION_FOCUS},
-      {icon_moss_routines_32, ACTION_ROUTINES}, {icon_moss_mood_32, ACTION_MOOD}, {icon_moss_sync_32, ACTION_BACKUP},
+  static const PanelIcon buttons[] = {
+      {icon_moss_writing_32, PANEL_WRITING},   {icon_moss_dump_32, PANEL_DUMP}, {icon_moss_focus_32, PANEL_FOCUS},
+      {icon_moss_routines_32, PANEL_ROUTINES}, {icon_moss_mood_32, PANEL_MOOD}, {icon_moss_sync_32, PANEL_SYNC},
   };
   const int cellW = (panel.width - 2 * PANEL_PAD - (GRID_COLUMNS - 1) * GRID_GAP) / GRID_COLUMNS;
   for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
@@ -459,7 +456,8 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
     const int row = static_cast<int>(i) / GRID_COLUMNS;
     fui::ButtonProps button;
     button.icon = fui::bitmapFromIcon(buttons[i].icon);
-    button.action = buttons[i].action;
+    button.action = ACTION_PANEL;
+    button.value = buttons[i].which;
     screen.button(button, fui::Rect{static_cast<int16_t>(panel.x + PANEL_PAD + col * (cellW + GRID_GAP)),
                                     static_cast<int16_t>(panel.y + PANEL_PAD + row * (BUTTON_H + GRID_GAP)),
                                     static_cast<int16_t>(cellW), BUTTON_H});

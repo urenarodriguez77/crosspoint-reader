@@ -40,18 +40,11 @@ class MossPlannerActivity final : public UiListActivity {
   void drawFooter() override;
   void drawPanelIcon(const freeink::Icon& icon, int x, int y) const;
 
-  static constexpr freeink::ui::ActionId ACTION_WRITING = ACTION_USER;
-  static constexpr freeink::ui::ActionId ACTION_BACKUP = ACTION_USER + 1;
-  static constexpr freeink::ui::ActionId ACTION_DUMP = ACTION_USER + 2;
-  static constexpr freeink::ui::ActionId ACTION_FOCUS = ACTION_USER + 3;
-  static constexpr freeink::ui::ActionId ACTION_ROUTINES = ACTION_USER + 4;
-  static constexpr freeink::ui::ActionId ACTION_MOOD = ACTION_USER + 5;
-  static void writingTrampoline(const freeink::ui::ActionEvent& event, void* user);
-  static void backupTrampoline(const freeink::ui::ActionEvent& event, void* user);
-  static void dumpTrampoline(const freeink::ui::ActionEvent& event, void* user);
-  static void focusTrampoline(const freeink::ui::ActionEvent& event, void* user);
-  static void routinesTrampoline(const freeink::ui::ActionEvent& event, void* user);
-  static void moodTrampoline(const freeink::ui::ActionEvent& event, void* user);
+  // One action for every side-panel button; the button's value says which.
+  // The UI host holds only six handlers, two of them the list's own.
+  static constexpr freeink::ui::ActionId ACTION_PANEL = ACTION_USER;
+  enum PanelButton : int16_t { PANEL_WRITING, PANEL_DUMP, PANEL_FOCUS, PANEL_ROUTINES, PANEL_MOOD, PANEL_SYNC };
+  static void panelTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
   // Task index shown in a row, or -1 for the "+ Add task" row.
   int taskAt(int row) const { return row >= 0 && row < static_cast<int>(rowTask.size()) ? rowTask[row] : -1; }
