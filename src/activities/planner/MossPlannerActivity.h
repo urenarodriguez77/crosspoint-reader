@@ -31,7 +31,7 @@ class MossPlannerActivity final : public UiListActivity {
   bool takesBluetoothTyping() const override { return true; }
   // Bluetooth keyboard: arrows move, Enter checks off, typing starts a new task, Tab opens writing,
   // Ctrl+D opens a brain dump, Ctrl+F starts focus,
-  // Ctrl+R opens routines, Ctrl+E energy and mood.
+  // Ctrl+R opens routines, Ctrl+E energy and mood, Ctrl+W wins.
   bool handleCustomInput() override;
 #if FREEINK_CAP_TOUCH
   bool canSwipeDelete(int index) const override { return taskAt(index) >= 0; }
@@ -43,7 +43,15 @@ class MossPlannerActivity final : public UiListActivity {
   // One action for every side-panel button; the button's value says which.
   // The UI host holds only six handlers, two of them the list's own.
   static constexpr freeink::ui::ActionId ACTION_PANEL = ACTION_USER;
-  enum PanelButton : int16_t { PANEL_WRITING, PANEL_DUMP, PANEL_FOCUS, PANEL_ROUTINES, PANEL_MOOD, PANEL_SYNC };
+  enum PanelButton : int16_t {
+    PANEL_WRITING,
+    PANEL_DUMP,
+    PANEL_FOCUS,
+    PANEL_ROUTINES,
+    PANEL_MOOD,
+    PANEL_SYNC,
+    PANEL_WINS
+  };
   static void panelTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
   // Task index shown in a row, or -1 for the "+ Add task" row.
@@ -57,6 +65,7 @@ class MossPlannerActivity final : public UiListActivity {
   void openFocus();
   void openRoutines();
   void openMood();
+  void openWins();
   void loadRoutineProgress();
   void reloadTasks();
   void openEditor(int index, std::string initial = {});

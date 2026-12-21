@@ -448,7 +448,8 @@ enum class Kind {
 
 Kind kindOf(const std::string& key) {
   if (key == "tasks.txt") return Kind::Tasks;
-  if (key == "inbox.txt" || key == "focus-log.csv" || key == "routine-log.txt" || key == "mood-log.txt")
+  if (key == "inbox.txt" || key == "focus-log.csv" || key == "routine-log.txt" || key == "mood-log.txt" ||
+      key == "wins.txt")
     return Kind::Lines;
   if (key.compare(0, 8, "writing/") == 0) return Kind::Page;
   return Kind::Other;

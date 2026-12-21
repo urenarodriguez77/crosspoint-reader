@@ -19,3 +19,4 @@ moss_m2 = annoyed
 moss_m3 = meh
 moss_m4 = smile
 moss_m5 = laugh
+moss_wins = trophy

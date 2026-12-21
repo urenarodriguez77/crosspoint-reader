@@ -9,6 +9,7 @@
 #include <cstdio>
 
 #include "MappedInputManager.h"
+#include "MossWins.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 
@@ -152,6 +153,7 @@ void MossRoutinesActivity::toggleStep(const int step) {
   } else {
     message.clear();
     MossRoutines::loadChecks(day, checks);
+    if (on && doneCount(r) == static_cast<int>(r.steps.size())) MossWins::add("Finished " + r.name + " routine");
   }
   // Move on to the next unchecked step, like working down a list.
   if (on) {

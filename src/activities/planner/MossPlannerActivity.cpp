@@ -21,6 +21,8 @@
 #include "MossRoutines.h"
 #include "MossRoutinesActivity.h"
 #include "MossSyncActivity.h"
+#include "MossWins.h"
+#include "MossWinsActivity.h"
 #include "MossWriterListActivity.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -35,8 +37,8 @@ constexpr int PANEL_PERCENT = 32;
 constexpr int PANEL_GAP = 16;
 constexpr int PANEL_PAD = 10;
 constexpr int16_t BUTTON_H = 56;
-constexpr int GRID_COLUMNS = 3;
-constexpr int GRID_ROWS = 2;  // six icon buttons
+constexpr int GRID_COLUMNS = 4;
+constexpr int GRID_ROWS = 2;  // seven icon buttons
 constexpr int GRID_GAP = 8;
 constexpr int STAT_ICON = 20;
 constexpr uint8_t CTRL_MASK = 0x11;  // left or right Ctrl in HID modifier bits
@@ -91,6 +93,16 @@ void MossPlannerActivity::loadRoutineProgress() {
       if (std::find(checks.begin(), checks.end(), MossRoutines::key(r.name, step)) != checks.end()) ++routineDone;
     }
   }
+}
+
+void MossPlannerActivity::openWins() {
+  auto wins = makeUniqueNoThrow<MossWinsActivity>(renderer, mappedInput);
+  if (!wins) {
+    LOG_ERR("MOSS", "OOM: wins");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(wins), [this](const ActivityResult&) { requestUpdate(); });
 }
 
 void MossPlannerActivity::openMood() {
@@ -162,6 +174,9 @@ void MossPlannerActivity::panelTrampoline(const fui::ActionEvent& event, void* u
       break;
     case PANEL_SYNC:
       self->openBackup();
+      break;
+    case PANEL_WINS:
+      self->openWins();
       break;
     default:
       break;
@@ -283,6 +298,13 @@ void MossPlannerActivity::activateIndex(const int index) {
     return;
   }
   tasks[t].done = !tasks[t].done;
+  // A checked task is a win; unchecking it the same day takes the win back.
+  const std::string win = "Done: " + tasks[t].text;
+  if (tasks[t].done) {
+    MossWins::add(win);
+  } else {
+    MossWins::removeToday(win);
+  }
   persistAndRefresh();
 }
 
@@ -351,6 +373,10 @@ bool MossPlannerActivity::handleCustomInput() {
       }
       if (key.ch == 'e' || key.ch == 'E') {
         openMood();
+        return true;
+      }
+      if (key.ch == 'w' || key.ch == 'W') {
+        openWins();
         return true;
       }
       continue;  // other shortcuts are not text
@@ -448,7 +474,8 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
   };
   static const PanelIcon buttons[] = {
       {icon_moss_writing_32, PANEL_WRITING},   {icon_moss_dump_32, PANEL_DUMP}, {icon_moss_focus_32, PANEL_FOCUS},
-      {icon_moss_routines_32, PANEL_ROUTINES}, {icon_moss_mood_32, PANEL_MOOD}, {icon_moss_sync_32, PANEL_SYNC},
+      {icon_moss_routines_32, PANEL_ROUTINES}, {icon_moss_mood_32, PANEL_MOOD}, {icon_moss_wins_32, PANEL_WINS},
+      {icon_moss_sync_32, PANEL_SYNC},
   };
   const int cellW = (panel.width - 2 * PANEL_PAD - (GRID_COLUMNS - 1) * GRID_GAP) / GRID_COLUMNS;
   for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {

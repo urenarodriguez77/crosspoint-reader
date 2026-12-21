@@ -46,6 +46,7 @@ Top 3 task ends with ` #top1`, ` #top2` or ` #top3`.
 | Timer | Focus | Lightning | Focus level; the bar under it is XP to the next level |
 | Checklist | Routines | Checklist | Routine steps done today / all steps |
 | Heart | Energy & mood | | |
+| Trophy | Wins | | |
 | Arrows | Google sync | | |
 
 Icons are Lucide icons (`MossIcons.h`, made with the SDK's `gen_icons.py`).
@@ -178,6 +179,23 @@ Tap the heart on the Today screen (or press **Ctrl+E**).
 Check-ins are saved in `/moss/mood-log.txt` (time, energy, mood; the newest
 1000 are kept). Google sync merges it line by line.
 
+## Step 11: Wins
+
+Tap the trophy on the Today screen (or press **Ctrl+W**).
+
+- The top row shows wins today, wins this week and your streak (days in a row
+  with at least one win; today without a win yet does not break it).
+- **+ Add a win** (or just start typing) adds your own.
+- Moss adds wins for you when you check off a task ("Done: ..."), finish a
+  whole focus block ("Focused 25 min: ..."), or check the last step of a
+  routine ("Finished Morning routine"). Unchecking a task the same day takes
+  its win back.
+- Wins are listed newest first under Today, Yesterday and older dates. Tap or
+  hold a win to edit or delete it.
+
+Wins are saved in `/moss/wins.txt` (date, text; the newest 1000 are kept).
+Google sync merges it line by line.
+
 ## Bluetooth keyboard
 
 Pair the keyboard once in **Settings → Bluetooth Page Turner** and keep
@@ -193,6 +211,7 @@ in Moss and on the typing screen, so the keyboard stays linked.
 | Focus | Ctrl+F |
 | Routines | Ctrl+R |
 | Energy & mood | Ctrl+E |
+| Wins | Ctrl+W |
 
 | On the typing screen | Key |
 | --- | --- |

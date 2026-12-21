@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "MappedInputManager.h"
+#include "MossWins.h"
 #include "activities/RenderLock.h"
 #include "fontIds.h"
 
@@ -85,6 +86,11 @@ void MossFocusTimerActivity::endBlock(const bool done) {
   if (minutesDone >= MossFocusLog::MIN_MINUTES) {
     saveFailed = !MossFocusLog::append(minutesDone, planned, done, task);
     if (!saveFailed) {
+      if (done) {
+        char win[160];
+        snprintf(win, sizeof(win), "Focused %d min%s%s", minutesDone, task.empty() ? "" : ": ", task.c_str());
+        MossWins::add(win);
+      }
       earned = MossFocusLog::xpFor(minutesDone, done);
       stats = MossFocusLog::load();
     }
