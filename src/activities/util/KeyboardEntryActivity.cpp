@@ -464,8 +464,7 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
   const Rect content = UITheme::getContentArea(renderer);
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-  const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          metrics.verticalSpacing * 4 + metrics.keyboardVerticalOffset;
+  const int inputStartY = inputTop();
 
   int availableWidth = content.width;
   if (gpio.deviceIsX3()) {
@@ -536,10 +535,31 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
   }
 }
 
+bool KeyboardEntryActivity::keyboardHidden() const { return bleturner::status().connected; }
+
+bool KeyboardEntryActivity::compactLayout() const {
+  if (keyboardHidden()) return false;
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int normalTop =
+      metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 5 + metrics.keyboardVerticalOffset;
+  return normalTop + renderer.getLineHeight(UI_12_FONT_ID) + metrics.verticalSpacing > keyboardRect().y;
+}
+
+int KeyboardEntryActivity::inputTop() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  if (compactLayout()) return metrics.topPadding + renderer.getLineHeight(SMALL_FONT_ID) + 8;
+  return metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing + metrics.verticalSpacing * 4 +
+         metrics.keyboardVerticalOffset;
+}
+
 fui::Rect KeyboardEntryActivity::keyboardRect() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect content = UITheme::getContentArea(renderer);  // clear the bezel on rounded panels
   const int pageHeight = renderer.getScreenHeight();
+  if (keyboardHidden()) {
+    return fui::Rect{static_cast<int16_t>(content.x), static_cast<int16_t>(pageHeight),
+                     static_cast<int16_t>(content.width), 0};
+  }
   const int rows = currentLayout().rowCount;
   const bool hasTouch = mappedInput.hasTouch();
   const int height = keyboardKeysHeight(metrics, rows, hasTouch);
@@ -605,6 +625,26 @@ bool KeyboardEntryActivity::handleBluetoothTyping() {
 
 void KeyboardEntryActivity::loop() {
   if (handleBluetoothTyping()) return;
+  const bool hidden = keyboardHidden();
+  if (hidden != drewHidden.load()) requestUpdate();  // the keyboard linked or dropped
+  if (hidden) {
+    // Only the device buttons are left: Confirm saves, Back cancels.
+    int hx = 0;
+    int hy = 0;
+    size_t tapped = 0;
+    if (mappedInput.wasScreenTapped(hx, hy) && cursorPositionFromPoint(hx, hy, tapped)) {
+      cursorPos = std::min(tapped, text.length());
+      while (cursorPos > 0 && cursorPos < text.length() && (static_cast<uint8_t>(text[cursorPos]) & 0xC0) == 0x80) {
+        cursorPos--;
+      }
+      requestUpdate();
+    } else if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      onComplete(text);
+    } else if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      onCancel();
+    }
+    return;
+  }
 
   int tx = 0;
   int ty = 0;
@@ -810,11 +850,16 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   const Rect content = UITheme::getContentArea(renderer);  // bezel-safe content bounds
   const auto& metrics = UITheme::getInstance().getMetrics();
 
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, title.c_str());
+  const bool hidden = keyboardHidden();
+  drewHidden = hidden;
+  if (compactLayout()) {
+    renderer.drawText(SMALL_FONT_ID, content.x + 8, metrics.topPadding, title.c_str(), true, EpdFontFamily::BOLD);
+  } else {
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, title.c_str());
+  }
 
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-  const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          metrics.verticalSpacing * 4 + metrics.keyboardVerticalOffset;
+  const int inputStartY = inputTop();
   int inputHeight = 0;
 
   std::string displayText = displayTextForCurrentState();
@@ -981,6 +1026,19 @@ void KeyboardEntryActivity::render(RenderLock&&) {
         renderer.drawCenteredText(SMALL_FONT_ID, hintLineY, passTip, true);
       }
     }
+  }
+
+  if (hidden) {
+    // Typing comes from the Bluetooth keyboard: no keys to draw or tap.
+    const int noteY = inputStartY + inputHeight + lineHeight + metrics.verticalSpacing * 3;
+    renderer.drawCenteredText(SMALL_FONT_ID, noteY, "Keyboard connected: Enter saves, Esc cancels", true);
+    interactions.beginPublishCycle();
+    interactions.publish();
+    interactionsReady = false;
+    const auto hiddenLabels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_OK_BUTTON), "", "");
+    GUI.drawButtonHints(renderer, hiddenLabels.btn1, hiddenLabels.btn2, hiddenLabels.btn3, hiddenLabels.btn4);
+    renderer.displayBuffer();
+    return;
   }
 
   const fui::Rect kbRect = keyboardRect();

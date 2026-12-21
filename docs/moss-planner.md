@@ -213,6 +213,12 @@ in Moss and on the typing screen, so the keyboard stays linked.
 | Energy & mood | Ctrl+E |
 | Wins | Ctrl+W |
 
+When the Bluetooth keyboard is connected, every typing screen hides the
+on-screen keyboard and shows only your text (Enter saves, Esc cancels; on the
+device, Select saves and Back cancels). Without a keyboard the on-screen one
+comes back. In landscape the text sits above the on-screen keyboard under a
+small title, so you can see what you type.
+
 | On the typing screen | Key |
 | --- | --- |
 | Type | Letters, numbers, symbols |
