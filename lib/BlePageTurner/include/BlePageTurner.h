@@ -131,7 +131,35 @@ struct Host {
 
 // Home is the first screen after boot with its first frame up; only a build with the S3 profile
 // (RadioPolicy.h) lets the radio start there.
-enum class Where : uint8_t { Elsewhere, Reader, PairingScreen, Home };
+// TextEntry (fork): a typing screen; on the S3 profile the radio may start there as at Home,
+// and keys go to popTypedKey() instead of turning pages.
+enum class Where : uint8_t { Elsewhere, Reader, PairingScreen, Home, TextEntry };
+
+// A key from a linked Bluetooth keyboard for a TextEntry screen.
+enum class TypedSpecial : uint8_t {
+  None = 0,
+  Enter,
+  Backspace,
+  Tab,
+  Escape,
+  Delete,
+  Left,
+  Right,
+  Up,
+  Down,
+  Home,
+  End,
+  PageUp,
+  PageDown,
+};
+struct TypedKey {
+  char ch = 0;  // printable ASCII, or 0 for a special key
+  TypedSpecial special = TypedSpecial::None;
+  uint8_t mods = 0;
+};
+// Main loop. Pops the next typed key while the scene is TextEntry and the radio is up; false
+// otherwise (and the queue is left to the usual drain).
+bool popTypedKey(TypedKey& out);
 
 // Host -> module, once per main-loop pass.
 struct Scene {
