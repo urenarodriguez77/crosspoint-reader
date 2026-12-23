@@ -52,6 +52,8 @@ class Activity {
   virtual bool acceptsRemoteInput() const { return false; }
   // Takes typed keys from a linked Bluetooth keyboard (bleturner::popTypedKey).
   virtual bool takesBluetoothTyping() const { return false; }
+  // True while a finger is drawing, so the stroke does not also open the light panel.
+  virtual bool ownsTouchStroke() const { return false; }
   // Returns true when the activity schedules its own forced refresh.
   virtual bool handleForcedRefresh() { return false; }
   virtual bool isHomeActivity() const { return false; }

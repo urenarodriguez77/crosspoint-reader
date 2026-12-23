@@ -23,6 +23,7 @@
 #include "MossSyncActivity.h"
 #include "MossWins.h"
 #include "MossWinsActivity.h"
+#include "MossWorldListActivity.h"
 #include "MossWriterListActivity.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -38,7 +39,7 @@ constexpr int PANEL_GAP = 16;
 constexpr int PANEL_PAD = 10;
 constexpr int16_t BUTTON_H = 56;
 constexpr int GRID_COLUMNS = 4;
-constexpr int GRID_ROWS = 2;  // seven icon buttons
+constexpr int GRID_ROWS = 2;  // eight icon buttons
 constexpr int GRID_GAP = 8;
 constexpr int STAT_ICON = 20;
 constexpr uint8_t CTRL_MASK = 0x11;  // left or right Ctrl in HID modifier bits
@@ -103,6 +104,16 @@ void MossPlannerActivity::openWins() {
   }
   app.clearTapFlash();
   startActivityForResult(std::move(wins), [this](const ActivityResult&) { requestUpdate(); });
+}
+
+void MossPlannerActivity::openWorlds() {
+  auto worlds = makeUniqueNoThrow<MossWorldListActivity>(renderer, mappedInput);
+  if (!worlds) {
+    LOG_ERR("MOSS", "OOM: worlds");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(worlds), [this](const ActivityResult&) { requestUpdate(); });
 }
 
 void MossPlannerActivity::openMood() {
@@ -177,6 +188,9 @@ void MossPlannerActivity::panelTrampoline(const fui::ActionEvent& event, void* u
       break;
     case PANEL_WINS:
       self->openWins();
+      break;
+    case PANEL_WORLDS:
+      self->openWorlds();
       break;
     default:
       break;
@@ -379,6 +393,10 @@ bool MossPlannerActivity::handleCustomInput() {
         openWins();
         return true;
       }
+      if (key.ch == 'b' || key.ch == 'B') {
+        openWorlds();
+        return true;
+      }
       continue;  // other shortcuts are not text
     }
     if (key.ch >= '0' && key.ch <= '3') {
@@ -473,9 +491,9 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
     PanelButton which;
   };
   static const PanelIcon buttons[] = {
-      {icon_moss_writing_32, PANEL_WRITING},   {icon_moss_dump_32, PANEL_DUMP}, {icon_moss_focus_32, PANEL_FOCUS},
-      {icon_moss_routines_32, PANEL_ROUTINES}, {icon_moss_mood_32, PANEL_MOOD}, {icon_moss_wins_32, PANEL_WINS},
-      {icon_moss_sync_32, PANEL_SYNC},
+      {icon_moss_writing_32, PANEL_WRITING},   {icon_moss_dump_32, PANEL_DUMP},     {icon_moss_focus_32, PANEL_FOCUS},
+      {icon_moss_routines_32, PANEL_ROUTINES}, {icon_moss_mood_32, PANEL_MOOD},     {icon_moss_wins_32, PANEL_WINS},
+      {icon_moss_sync_32, PANEL_SYNC},         {icon_moss_worlds_32, PANEL_WORLDS},
   };
   const int cellW = (panel.width - 2 * PANEL_PAD - (GRID_COLUMNS - 1) * GRID_GAP) / GRID_COLUMNS;
   for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {

@@ -142,6 +142,16 @@ void MossWriterActivity::loop() {
       moved = true;
     }
   }
+  // Without a keyboard, a swipe or a page button still scrolls the page.
+  using Input = MappedInputManager;
+  const auto swipe = mappedInput.wasSwipe();
+  const bool back = swipe == Input::SwipeDir::Down || mappedInput.wasPressed(Input::Button::NavPrevious);
+  const bool on = swipe == Input::SwipeDir::Up || mappedInput.wasPressed(Input::Button::NavNext);
+  if (back || on) {
+    RenderLock lock(*this);
+    for (int i = 0; i < PAGE_LINES; ++i) moveVertical(back ? -1 : 1);
+    moved = true;
+  }
   if (edited) {
     dirty = true;
     lastEditMs = millis();

@@ -31,7 +31,7 @@ class MossPlannerActivity final : public UiListActivity {
   bool takesBluetoothTyping() const override { return true; }
   // Bluetooth keyboard: arrows move, Enter checks off, typing starts a new task, Tab opens writing,
   // Ctrl+D opens a brain dump, Ctrl+F starts focus,
-  // Ctrl+R opens routines, Ctrl+E energy and mood, Ctrl+W wins.
+  // Ctrl+R opens routines, Ctrl+E energy and mood, Ctrl+W wins, Ctrl+B worlds.
   bool handleCustomInput() override;
 #if FREEINK_CAP_TOUCH
   bool canSwipeDelete(int index) const override { return taskAt(index) >= 0; }
@@ -50,7 +50,8 @@ class MossPlannerActivity final : public UiListActivity {
     PANEL_ROUTINES,
     PANEL_MOOD,
     PANEL_SYNC,
-    PANEL_WINS
+    PANEL_WINS,
+    PANEL_WORLDS
   };
   static void panelTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
@@ -66,6 +67,7 @@ class MossPlannerActivity final : public UiListActivity {
   void openRoutines();
   void openMood();
   void openWins();
+  void openWorlds();
   void loadRoutineProgress();
   void reloadTasks();
   void openEditor(int index, std::string initial = {});

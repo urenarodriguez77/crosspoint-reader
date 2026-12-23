@@ -48,6 +48,7 @@ Top 3 task ends with ` #top1`, ` #top2` or ` #top3`.
 | Heart | Energy & mood | | |
 | Trophy | Wins | | |
 | Arrows | Google sync | | |
+| Globe | Worlds | | |
 
 Icons are Lucide icons (`MossIcons.h`, made with the SDK's `gen_icons.py`).
 
@@ -196,6 +197,51 @@ Tap the trophy on the Today screen (or press **Ctrl+W**).
 Wins are saved in `/moss/wins.txt` (date, text; the newest 1000 are kept).
 Google sync merges it line by line.
 
+## Step 12: Worlds
+
+Tap the globe on the Today screen (or press **Ctrl+B**) to build a world.
+
+```
+Worlds > one world > Places, People, Factions, Creatures, Items, Lore, Events > page
+                   > Map
+                   > Ask me a question
+```
+
+- **New page:** open a kind, tap **+ New**. Moss offers a name; keep it, or
+  delete it and type your own. With a keyboard you can also just start typing
+  in the list.
+- **Tap a page** for its menu: open it, get a question about it, add a line,
+  see its links, show a place on the map, rename it or move it to the trash.
+- **Links:** write `[[Ada Vance]]` in any page. **Links** shows both the pages
+  it points to and the pages that point to it. Links to pages that do not
+  exist yet are not listed. Renaming a page updates the links to it.
+- **Events** are in time order when the page has a line such as
+  `When: 312` near its top.
+- **Hold a world** to rename it or move it to the trash.
+
+On the map, pick a brush at the bottom and paint with your finger. With
+**Places** selected, tap the land to put a place there, or tap a pin to open,
+move or remove it. **Undo** takes back the last stroke. **New** makes new land
+and keeps your pins.
+
+| Key | What it does |
+| --- | --- |
+| Arrows, Enter, Esc | Move, choose, go back |
+| Tab (on a page's name) | Open the page |
+| Delete (on a world's name) | Rename it or move it to the trash |
+| M / Q (in a world) | Map / ask me a question |
+| 0 / 1 to 9 (on the map) | Places / pick a brush |
+| U / G (on the map) | Undo / new land |
+
+Without a keyboard, swipe up or down to scroll an open page.
+
+Worlds are Markdown files on the SD card, for example
+`/moss/worlds/The Saltmarch/People/Ada Vance.md`. Trash goes to
+`/moss/worlds/.trash`; to restore a page, move it back into its folder on a
+computer. A place must then be put on the map again. Worlds
+are not part of Google Drive sync. The Terminal 002 version in
+`ports/t002-worlds` reads the same card.
+
 ## Bluetooth keyboard
 
 Pair the keyboard once in **Settings → Bluetooth Page Turner** and keep
@@ -212,6 +258,7 @@ in Moss and on the typing screen, so the keyboard stays linked.
 | Routines | Ctrl+R |
 | Energy & mood | Ctrl+E |
 | Wins | Ctrl+W |
+| Worlds | Ctrl+B |
 
 When the Bluetooth keyboard is connected, every typing screen hides the
 on-screen keyboard and shows only your text (Enter saves, Esc cancels; on the
@@ -265,6 +312,8 @@ Basic Markdown is shown as you type. The marks stay on the page:
 | Page Up / Page Down | Move six lines |
 | Tab | Four spaces |
 | Esc or the Back button | Save and leave |
+
+Without a keyboard, swipe up or down to scroll.
 
 Pages also save 15 seconds after you stop typing. They are plain
 Markdown files in `/moss/writing/` (`page-001.md`, `page-002.md`, ...),

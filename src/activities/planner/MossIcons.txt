@@ -20,3 +20,4 @@ moss_m3 = meh
 moss_m4 = smile
 moss_m5 = laugh
 moss_wins = trophy
+moss_worlds = globe
