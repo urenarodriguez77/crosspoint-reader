@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "MappedInputManager.h"
+#include "MossPopup.h"
 #include "MossWorldKit.h"
 #include "MossWriterActivity.h"
 #include "activities/RenderLock.h"
@@ -20,12 +21,13 @@
 namespace {
 constexpr int TITLE_H = 34;
 constexpr int TOOL_H = 50;
+constexpr int TOOL_COLUMNS_BESIDE = 4;
 constexpr int GAP = 6;
 constexpr int SAMPLE_CELL = 24;
 constexpr int BACK_W = 34;  // back arrow before the title
 // Fast refreshes leave ghosting on e-ink; a half refresh every so often cleans it.
 constexpr int CLEAN_EVERY = 30;
-constexpr const char* READY = "Tap a pin, or tap the land to add a place";
+constexpr const char* READY = "Pick a pin, or a spot for a new place";
 }  // namespace
 
 MossWorldMapActivity::MossWorldMapActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -36,10 +38,11 @@ void MossWorldMapActivity::onEnter() {
   Activity::onEnter();
   auto& store = MossWorldKit::store();
   bool saved = true;
+  brushes = world::brushesFor(store.genre(worldName));
   const auto state = store.loadMap(worldName, map);
   unreadable = state == world::MapState::Unreadable;
   if (state == world::MapState::Missing) {
-    map.generate(MossWorldKit::random().next());
+    map.generate(MossWorldKit::random().next(), brushes);
     saved = save();
   }
   if (const world::Pin* pin = map.pinOf(placing)) {
@@ -49,7 +52,7 @@ void MossWorldMapActivity::onEnter() {
     status = placing;
     placing.clear();
   } else if (!placing.empty()) {
-    status = "Tap where " + placing + " goes";
+    status = "Choose where " + placing + " goes";
   } else {
     status = READY;
   }
@@ -70,15 +73,39 @@ void MossWorldMapActivity::onExit() {
 MossWorldMapActivity::Layout MossWorldMapActivity::layout() const {
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   Layout at;
+  at.beside = UITheme::shortScreen();
+  if (at.beside) {
+    at.cell = std::max(1, (safe.height - 4) / world::Map::H);
+    at.mapX = safe.x + 2;
+    at.mapY = safe.y + (safe.height - at.cell * world::Map::H) / 2;
+    at.textX = at.mapX + at.cell * world::Map::W + 2 * GAP;
+    at.textW = safe.x + safe.width - at.textX - GAP;
+    at.toolColumns = TOOL_COLUMNS_BESIDE;
+    at.toolW = at.textW / at.toolColumns;
+    at.toolX = at.textX;
+    at.toolY = at.mapY + 2 * TITLE_H - GAP;
+    const int rows = (TOOL_COUNT + at.toolColumns - 1) / at.toolColumns;
+    at.toolH = (safe.y + safe.height - at.toolY - 2) / rows;
+    return at;
+  }
+  at.toolColumns = TOOL_COUNT;
   at.cell = std::max(
       1, std::min((safe.width - 4) / world::Map::W, (safe.height - TITLE_H - TOOL_H - 2 * GAP) / world::Map::H));
   at.mapX = safe.x + (safe.width - at.cell * world::Map::W) / 2;
   at.mapY = safe.y + TITLE_H;
+  at.textX = at.mapX;
+  at.textW = at.cell * world::Map::W;
   at.toolW = safe.width / TOOL_COUNT;
   at.toolH = TOOL_H;
   at.toolX = safe.x + (safe.width - at.toolW * TOOL_COUNT) / 2;
   at.toolY = safe.y + safe.height - TOOL_H - 2;
   return at;
+}
+
+int MossWorldMapActivity::toolAt(const Layout& at, const int x, const int y) {
+  if (x < at.toolX || y < at.toolY || x >= at.toolX + at.toolW * at.toolColumns) return -1;
+  const int index = (y - at.toolY) / at.toolH * at.toolColumns + (x - at.toolX) / at.toolW;
+  return index < TOOL_COUNT ? index : -1;
 }
 
 bool MossWorldMapActivity::tileAt(const int x, const int y, int& col, int& row) const {
@@ -117,7 +144,7 @@ void MossWorldMapActivity::beginStroke() {
 // Paints a straight line from the last tile, so a fast finger leaves no gaps.
 // Tiles are single bytes, so this does not wait for a refresh in progress.
 void MossWorldMapActivity::paintTo(const int col, const int row) {
-  const auto terrain = static_cast<world::Terrain>(tool - 1);
+  const auto terrain = world::brush(brushes, tool - 1);
   const int steps = std::max(std::abs(col - lastX), std::abs(row - lastY));
   bool painted = false;
   for (int i = 0; i <= steps; ++i) {
@@ -158,15 +185,18 @@ void MossWorldMapActivity::undo() {
 void MossWorldMapActivity::newLand() {
   memcpy(before, map.tiles, sizeof(before));
   canUndo = true;
-  map.generate(MossWorldKit::random().next());
-  saveAndSay("New land. Undo brings the old one back.");
+  map.generate(MossWorldKit::random().next(), brushes);
+  saveAndSay(brushes == world::Brushes::City ? "New city. Undo brings the old map back."
+                                             : "New land. Undo brings the old map back.");
 }
 
 void MossWorldMapActivity::askNewLand() {
-  const char* options[] = {"Keep this map", "Make new land"};
-  popup.show("New land?", "The land changes. Your pins stay where they are.", options, 2, 0, [this](const int choice) {
-    if (choice == 1) newLand();
-  });
+  const bool city = brushes == world::Brushes::City;
+  const char* options[] = {"Keep this map", city ? "Make a new city" : "Make new land"};
+  popup.show(city ? "New city?" : "New land?", "The whole map changes. Your pins stay where they are.", options, 2, 0,
+             [this](const int choice) {
+               if (choice == 1) newLand();
+             });
   requestUpdate();
 }
 
@@ -180,14 +210,15 @@ void MossWorldMapActivity::putPin(const std::string& place, const int col, const
   if (put) {
     saveAndSay(place);
   } else {
-    setStatus("That spot is taken. Tap another one.");
+    setStatus("That spot is taken. Choose another one.");
   }
 }
 
 void MossWorldMapActivity::newPlace(const int col, const int row) {
-  auto editor = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, "Name (or keep this one)",
-                                                         world::makeName(world::Kind::Place, MossWorldKit::random()),
-                                                         world::MAX_NAME, InputType::Text);
+  auto editor = makeUniqueNoThrow<KeyboardEntryActivity>(
+      renderer, mappedInput, "Name (or keep this one)",
+      world::makeName(world::Kind::Place, MossWorldKit::store().genre(worldName), MossWorldKit::random()),
+      world::MAX_NAME, InputType::Text);
   if (!editor) return;
   startActivityForResult(std::move(editor), [this, col, row](const ActivityResult& result) {
     if (result.isCancelled) return;
@@ -246,7 +277,7 @@ void MossWorldMapActivity::openPinMenu(const std::string& place) {
     if (choice == 0) openPage(place);
     if (choice == 1) {
       placing = place;
-      setStatus("Tap where " + place + " goes");
+      setStatus("Choose where " + place + " goes");
     }
     if (choice == 2) {
       RenderLock lock(*this);
@@ -260,8 +291,21 @@ void MossWorldMapActivity::openPinMenu(const std::string& place) {
 
 // --- Input ---------------------------------------------------------------------
 
+void MossWorldMapActivity::switchBrushes() {
+  RenderLock lock(*this);
+  const bool city = brushes == world::Brushes::Land;
+  brushes = city ? world::Brushes::City : world::Brushes::Land;
+  tool = TOOL_PIN;
+  lock.unlock();
+  setStatus(city ? "City brushes" : "Land brushes");
+}
+
 void MossWorldMapActivity::pickTool(const int next) {
   if (unreadable) return;
+  if (next == TOOL_SET) {
+    switchBrushes();
+    return;
+  }
   if (next == TOOL_UNDO) {
     undo();
     return;
@@ -272,8 +316,7 @@ void MossWorldMapActivity::pickTool(const int next) {
   }
   tool = next;
   placing.clear();
-  setStatus(tool == TOOL_PIN ? READY
-                             : std::string("Painting: ") + world::terrainName(static_cast<world::Terrain>(tool - 1)));
+  setStatus(tool == TOOL_PIN ? READY : std::string("Painting: ") + world::brushName(brushes, tool - 1));
 }
 
 void MossWorldMapActivity::useTool(const int col, const int row) {
@@ -332,6 +375,8 @@ bool MossWorldMapActivity::handleKeys() {
       return true;
     } else if (key.ch >= '0' && key.ch <= '9') {
       pickTool(key.ch - '0');
+    } else if (key.special == S::Tab) {
+      pickTool(TOOL_SET);
     } else if (key.ch == 'u' || key.ch == 'U') {
       pickTool(TOOL_UNDO);
     } else if (key.ch == 'g' || key.ch == 'G') {
@@ -344,7 +389,7 @@ bool MossWorldMapActivity::handleKeys() {
 
 void MossWorldMapActivity::loop() {
   using B = MappedInputManager::Button;
-  if (MossWorldKit::popupInput(popup, mappedInput, [this] { requestUpdate(); })) return;
+  if (MossPopup::input(popup, mappedInput, [this] { requestUpdate(); })) return;
   if (handleKeys()) return;
 
   int x = 0;
@@ -377,13 +422,14 @@ void MossWorldMapActivity::loop() {
   }
   if (mappedInput.wasScreenTapped(x, y)) {
     const Layout at = layout();
-    if (y >= at.toolY && y < at.toolY + at.toolH && x >= at.toolX && x < at.toolX + at.toolW * TOOL_COUNT) {
-      pickTool((x - at.toolX) / at.toolW);
-    } else if (y < at.mapY && x < at.mapX + at.cell * world::Map::W / 3) {
-      finish();  // the arrow and the title
+    const int picked = toolAt(at, x, y);
+    if (picked >= 0) {
+      pickTool(picked);
     } else if (tileAt(x, y, col, row)) {
       showCursor = false;
       useTool(col, row);
+    } else if (y < at.mapY + (at.beside ? TITLE_H : 0) && x >= at.textX && x < at.textX + at.textW / 3) {
+      finish();  // the arrow and the title
     }
     return;
   }
@@ -424,22 +470,32 @@ void MossWorldMapActivity::drawTools(const Layout& at) const {
   static world::Map sample;
   const int lineH = renderer.getLineHeight(SMALL_FONT_ID);
   for (int i = 0; i < TOOL_COUNT; ++i) {
-    const int x = at.toolX + i * at.toolW;
-    const bool terrain = i > TOOL_PIN && i <= world::TERRAIN_COUNT;
+    const int x = at.toolX + i % at.toolColumns * at.toolW;
+    const int y = at.toolY + i / at.toolColumns * at.toolH;
+    const bool terrain = i > TOOL_PIN && i <= world::BRUSH_COUNT;
     const char* label = i == TOOL_PIN    ? "Places"
+                        : i == TOOL_SET  ? brushes == world::Brushes::City ? "Land" : "City"
                         : i == TOOL_UNDO ? "Undo"
                         : i == TOOL_NEW  ? "New"
-                                         : world::terrainName(static_cast<world::Terrain>(i - 1));
+                                         : world::brushName(brushes, i - 1);
     const int centerX = x + at.toolW / 2;
     if (terrain) {
-      std::fill(&sample.tiles[0][0], &sample.tiles[0][0] + world::Map::W * world::Map::H,
-                static_cast<world::Terrain>(i - 1));
-      world::drawTile(ink, sample, 5, 5, centerX - SAMPLE_CELL / 2, at.toolY + 4, SAMPLE_CELL);
+      std::fill(&sample.tiles[0][0], &sample.tiles[0][0] + world::Map::W * world::Map::H, world::brush(brushes, i - 1));
+      world::drawTile(ink, sample, 5, 5, centerX - SAMPLE_CELL / 2, y + 4, SAMPLE_CELL);
+    } else if (i == TOOL_SET) {
+      // Two arrows past each other: swaps the brushes.
+      const int cy = y + 4 + SAMPLE_CELL / 2;
+      renderer.fillRect(centerX - 9, cy - 5, 18, 2);
+      renderer.fillRect(centerX - 9, cy + 3, 18, 2);
+      for (int d = 0; d < 5; ++d) {
+        renderer.fillRect(centerX + 8 - d, cy - 4 - d, 2, 2 * d + 1);
+        renderer.fillRect(centerX - 9 + d, cy + 4 - d, 2, 2 * d + 1);
+      }
     } else if (i == TOOL_PIN) {
-      world::drawPin(ink, centerX, at.toolY + 4 + SAMPLE_CELL / 2, 9);
+      world::drawPin(ink, centerX, y + 4 + SAMPLE_CELL / 2, 9);
     } else {
       // Undo: a left arrow. New: a plus.
-      const int cy = at.toolY + 4 + SAMPLE_CELL / 2;
+      const int cy = y + 4 + SAMPLE_CELL / 2;
       renderer.fillRect(centerX - 9, cy - 1, 18, 3);
       if (i == TOOL_NEW) {
         renderer.fillRect(centerX - 1, cy - 9, 3, 18);
@@ -451,32 +507,37 @@ void MossWorldMapActivity::drawTools(const Layout& at) const {
     }
     const std::string shown = renderer.truncatedText(SMALL_FONT_ID, label, at.toolW - 4);
     renderer.drawText(SMALL_FONT_ID, centerX - renderer.getTextWidth(SMALL_FONT_ID, shown.c_str()) / 2,
-                      at.toolY + at.toolH - lineH - 2, shown.c_str());
-    renderer.drawRect(x + 1, at.toolY, at.toolW - 2, at.toolH, i == tool ? 3 : 1, true);
+                      y + at.toolH - lineH - (at.beside ? 3 : 2), shown.c_str());
+    renderer.drawRect(x + 1, y, at.toolW - 2, at.toolH - (at.beside ? 2 : 0), i == tool ? 3 : 1, true);
   }
 }
 
 void MossWorldMapActivity::render(RenderLock&&) {
   if (popup.processRender(renderer, mappedInput)) return;
   const Layout at = layout();
-  const int right = at.mapX + at.cell * world::Map::W;
   renderer.clearScreen();
 
   const int lineH = renderer.getLineHeight(SMALL_FONT_ID);
-  const int textY = at.mapY - TITLE_H + (TITLE_H - lineH) / 2;
-  const std::string title =
-      renderer.truncatedText(UI_12_FONT_ID, worldName.c_str(), (right - at.mapX) / 3 - BACK_W, EpdFontFamily::BOLD);
-  const int arrowY = at.mapY - TITLE_H / 2;
-  renderer.fillRect(at.mapX, arrowY - 1, 20, 2);
+  const int textTop = at.beside ? at.mapY : at.mapY - TITLE_H;
+  const int right = at.textX + at.textW;
+  const std::string title = renderer.truncatedText(UI_12_FONT_ID, worldName.c_str(),
+                                                   (at.beside ? at.textW : at.textW / 3) - BACK_W, EpdFontFamily::BOLD);
+  const int arrowY = textTop + TITLE_H / 2;
+  renderer.fillRect(at.textX, arrowY - 1, 20, 2);
   for (int d = 0; d < 8; ++d) {
-    renderer.fillRect(at.mapX + d, arrowY - 1 - d, 2, 2);
-    renderer.fillRect(at.mapX + d, arrowY - 1 + d, 2, 2);
+    renderer.fillRect(at.textX + d, arrowY - 1 - d, 2, 2);
+    renderer.fillRect(at.textX + d, arrowY - 1 + d, 2, 2);
   }
-  renderer.drawText(UI_12_FONT_ID, at.mapX + BACK_W,
-                    at.mapY - TITLE_H + (TITLE_H - renderer.getLineHeight(UI_12_FONT_ID)) / 2, title.c_str(), true,
-                    EpdFontFamily::BOLD);
-  const std::string note = renderer.truncatedText(SMALL_FONT_ID, status.c_str(), (right - at.mapX) * 3 / 5);
-  renderer.drawText(SMALL_FONT_ID, right - renderer.getTextWidth(SMALL_FONT_ID, note.c_str()), textY, note.c_str());
+  renderer.drawText(UI_12_FONT_ID, at.textX + BACK_W, textTop + (TITLE_H - renderer.getLineHeight(UI_12_FONT_ID)) / 2,
+                    title.c_str(), true, EpdFontFamily::BOLD);
+  if (at.beside) {
+    const std::string note = renderer.truncatedText(SMALL_FONT_ID, status.c_str(), at.textW);
+    renderer.drawText(SMALL_FONT_ID, at.textX, textTop + TITLE_H, note.c_str());
+  } else {
+    const std::string note = renderer.truncatedText(SMALL_FONT_ID, status.c_str(), at.textW * 3 / 5);
+    renderer.drawText(SMALL_FONT_ID, right - renderer.getTextWidth(SMALL_FONT_ID, note.c_str()),
+                      textTop + (TITLE_H - lineH) / 2, note.c_str());
+  }
 
   if (!unreadable) {
     MossWorldInk ink(renderer);

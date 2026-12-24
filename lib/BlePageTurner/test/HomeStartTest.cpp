@@ -190,4 +190,26 @@ TEST_F(HomeStartTest, TheFirstPairingStartsFromTheSettingsScreen) {
   for (const auto& line : host().logs) EXPECT_EQ(line.find("rolled back"), std::string::npos) << line;
 }
 
+TEST_F(HomeStartTest, AKeyboardThatIsConnectedKeepsItsHeldKeys) {
+  // poll() lets go of a key after a short silence, which types it again when a keyboard reports next.
+  Scene s = home();
+  s.where = Where::TextEntry;
+  pass(s);
+  ASSERT_TRUE(radio().running);
+  radio().connected = true;
+  pass(s);
+  const unsigned before = radio().polls;
+  s.keyboard = true;
+  pass(s);
+  EXPECT_EQ(radio().polls, before);
+  s.keyboard = false;
+  pass(s);
+  EXPECT_GT(radio().polls, before) << "other remotes still need it";
+  s.keyboard = true;
+  radio().connected = false;
+  const unsigned away = radio().polls;
+  pass(s);
+  EXPECT_GT(radio().polls, away) << "poll() is what looks for the keyboard";
+}
+
 }  // namespace

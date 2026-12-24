@@ -172,6 +172,9 @@ struct Scene {
   bool wifiOn;
   bool sleeping;  // on the way to sleep
   bool localKey;  // a page key (or touch) of the device was released this pass
+  // The remote is a real keyboard, which reports every key it lets go. Keys held longer than the
+  // SDK's release timeout are then not forgotten, and typed again with the next report.
+  bool keyboard = false;
 };
 
 void begin(const Host& host, Config& config);

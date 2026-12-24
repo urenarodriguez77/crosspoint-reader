@@ -1,6 +1,5 @@
 #include "MossWorldKit.h"
 
-#include <BlePageTurner.h>
 #include <GfxRenderer.h>
 #include <Logging.h>
 #include <esp_random.h>
@@ -8,7 +7,6 @@
 #include <algorithm>
 
 #include "MossPages.h"
-#include "components/OptionPopup.h"
 #include "components/UITheme.h"
 
 static_assert(world::MAX_PAGE == MossPages::MAX_BYTES, "the writer and the store must accept the same pages");
@@ -82,20 +80,6 @@ world::Store& MossWorldKit::store() {
 world::Random& MossWorldKit::random() {
   static world::Random instance(esp_random());
   return instance;
-}
-
-bool MossWorldKit::popupInput(OptionPopup& popup, MappedInputManager& input,
-                              const std::function<void()>& requestUpdate) {
-  if (!popup.isActive()) return false;
-  bleturner::TypedKey key;
-  while (bleturner::popTypedKey(key)) {
-    using S = bleturner::TypedSpecial;
-    const bool chosen = key.special == S::Enter;
-    popup.handleButtons(key.special == S::Up, key.special == S::Down, chosen, key.special == S::Escape, requestUpdate);
-    // The choice may have opened another popup or screen; its keys come next time.
-    if (chosen || !popup.isActive()) return true;
-  }
-  return popup.handleInput(input, requestUpdate);
 }
 
 void MossWorldKit::setListMargins(const GfxRenderer& renderer, UiAppHost::UiScreen& screen) {

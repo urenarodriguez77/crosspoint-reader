@@ -12,18 +12,17 @@ default Lyra or Classic theme; not shown with the Cover Grid theme yet).
 | --- | --- | --- |
 | Check / uncheck a task | Tap the task | Up/Down, then Select |
 | Add a task | Tap **+ Add task** | Select **+ Add task** |
-| Edit a task | Long-press the task | (touch only for now) |
-| Delete a task | Swipe the task sideways, tap Delete | (touch only for now) |
+| Edit a task | Long-press the task | Right arrow on a keyboard |
+| Delete a task | Swipe the task sideways, tap Delete | Right arrow on a keyboard |
 | Leave | — | Back |
 
-The header shows progress, for example `Moss  2/5 done`.
+The header shows progress, for example `Today  2/5 done`.
 
 ## Step 4: Today and Top 3
 
 Moss opens on **Today**, held sideways. The left side is your list: up to
 three **Top 3** tasks pinned at the top (numbered 1 to 3), then **Later**,
-then **+ Add task**. The right side has the **Writing** button and a short
-summary ("Top 3: 1 of 3 done", "Later: 5 open").
+then **+ Add task**. The right side has a panel of icons, explained below.
 
 | Do this | What happens |
 | --- | --- |
@@ -207,6 +206,9 @@ Worlds > one world > Places, People, Factions, Creatures, Items, Lore, Events > 
                    > Ask me a question
 ```
 
+- **New world:** name it, then pick **Fantasy** or **Science fiction**. That
+  sets the names Moss offers, some of its questions and the first map: land or
+  a city. Change it from the world's menu; pages and maps stay as they are.
 - **New page:** open a kind, tap **+ New**. Moss offers a name; keep it, or
   delete it and type your own. With a keyboard you can also just start typing
   in the list.
@@ -217,21 +219,30 @@ Worlds > one world > Places, People, Factions, Creatures, Items, Lore, Events > 
   exist yet are not listed. Renaming a page updates the links to it.
 - **Events** are in time order when the page has a line such as
   `When: 312` near its top.
-- **Hold a world** to rename it or move it to the trash.
+- **Hold a world** to rename it, change its kind of world or move it to the trash.
 
 On the map, pick a brush at the bottom and paint with your finger. With
 **Places** selected, tap the land to put a place there, or tap a pin to open,
-move or remove it. **Undo** takes back the last stroke. **New** makes new land
-and keeps your pins.
+move or remove it. **Undo** takes back the last stroke. **New** makes new land,
+or a new city with the city brushes, and keeps your pins.
+
+There are two sets of brushes. The button with two arrows switches between
+them, and one map can use both.
+
+| Set | Brushes |
+| --- | --- |
+| Land | Sea, Plains, Forest, Hills, Peaks, Desert, Swamp, River, Road |
+| City | Water, Homes, Tower, Domes, Works, Park, Port, Street, Rail |
 
 | Key | What it does |
 | --- | --- |
 | Arrows, Enter, Esc | Move, choose, go back |
 | Tab (on a page's name) | Open the page |
-| Delete (on a world's name) | Rename it or move it to the trash |
+| Right or Delete (on a world's name) | Its menu |
 | M / Q (in a world) | Map / ask me a question |
 | 0 / 1 to 9 (on the map) | Places / pick a brush |
-| U / G (on the map) | Undo / new land |
+| Tab (on the map) | Land or city brushes |
+| U / G (on the map) | Undo / new land or city |
 
 Without a keyboard, swipe up or down to scroll an open page.
 
@@ -239,8 +250,8 @@ Worlds are Markdown files on the SD card, for example
 `/moss/worlds/The Saltmarch/People/Ada Vance.md`. Trash goes to
 `/moss/worlds/.trash`; to restore a page, move it back into its folder on a
 computer. A place must then be put on the map again. Worlds
-are not part of Google Drive sync. The Terminal 002 version in
-`ports/t002-worlds` reads the same card.
+are not part of Google Drive sync. The Terminal 002 deck
+(`ports/t002-moss`) runs the same Moss and reads the same card.
 
 ## Bluetooth keyboard
 
@@ -253,12 +264,18 @@ in Moss and on the typing screen, so the keyboard stays linked.
 | Start a new task | Just start typing (0 to 3 are Top 3 keys) |
 | Move | Up / Down arrows |
 | Check / uncheck | Enter or Space |
+| Task menu (Top 3, edit, delete) | Right arrow |
 | Brain dump | Ctrl+D |
 | Focus | Ctrl+F |
 | Routines | Ctrl+R |
 | Energy & mood | Ctrl+E |
 | Wins | Ctrl+W |
 | Worlds | Ctrl+B |
+| Sync | Ctrl+S |
+
+The arrows, Enter and Esc also work in every menu that pops up. In Routines,
+the Right arrow opens the menu of a routine or step. In Energy & mood, type
+two numbers from 1 to 5 (energy, then mood) and Enter, or use the arrows.
 
 When the Bluetooth keyboard is connected, every typing screen hides the
 on-screen keyboard and shows only your text (Enter saves, Esc cancels; on the
@@ -279,8 +296,7 @@ reconnect. Keys pressed before that are not seen.
 
 ## Writing (distraction-free)
 
-The last row of the task list, **Writing**, opens your pages (or press
-Tab on the keyboard). Pick **+ New page** or an existing page.
+The pen icon on Today opens your pages (or press Tab on the keyboard). Pick **+ New page** or an existing page.
 
 Moss turns the screen sideways (landscape) while it is open and back to
 portrait when you leave. To turn it the other way round, set the reader's
@@ -314,6 +330,11 @@ Basic Markdown is shown as you type. The marks stay on the page:
 | Esc or the Back button | Save and leave |
 
 Without a keyboard, swipe up or down to scroll.
+
+If a page cannot be saved, the bottom line says NOT SAVED. Put the SD card back
+and Moss saves the page at the next try, within about 15 seconds. When you leave,
+the page stays open and Moss asks what to do; choose **Try again**. The
+device does not go to sleep while text is not saved.
 
 Pages also save 15 seconds after you stop typing. They are plain
 Markdown files in `/moss/writing/` (`page-001.md`, `page-002.md`, ...),

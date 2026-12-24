@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <utility>
 
+#include "MossPopup.h"
 #include "MossWorldEntriesActivity.h"
 #include "MossWorldKit.h"
 #include "MossWorldMapActivity.h"
@@ -114,7 +115,7 @@ void MossWorldActivity::openPage(const world::Entry& entry) {
 void MossWorldActivity::askQuestion() {
   auto& rng = MossWorldKit::random();
   const auto kind = static_cast<world::Kind>(rng.below(world::KIND_COUNT));
-  const std::string question = world::question(kind, rng);
+  const std::string question = world::question(kind, MossWorldKit::store().genre(worldName), rng);
   char title[40];
   snprintf(title, sizeof(title), "Think of a %s", kind == world::Kind::Lore ? "piece of lore" : world::singular(kind));
   if (kind == world::Kind::Item || kind == world::Kind::Event) {
@@ -130,9 +131,10 @@ void MossWorldActivity::askQuestion() {
 }
 
 void MossWorldActivity::answer(const world::Kind kind, std::string question) {
-  auto editor = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, "Name (or keep this one)",
-                                                         world::makeName(kind, MossWorldKit::random()), world::MAX_NAME,
-                                                         InputType::Text);
+  auto editor = makeUniqueNoThrow<KeyboardEntryActivity>(
+      renderer, mappedInput, "Name (or keep this one)",
+      world::makeName(kind, MossWorldKit::store().genre(worldName), MossWorldKit::random()), world::MAX_NAME,
+      InputType::Text);
   if (!editor) return;
   startActivityForResult(std::move(editor), [this, kind, question = std::move(question)](const ActivityResult& result) {
     if (result.isCancelled) return;
@@ -158,7 +160,7 @@ void MossWorldActivity::activateIndex(const int index) {
 }
 
 bool MossWorldActivity::handleCustomInput() {
-  if (MossWorldKit::popupInput(popup, mappedInput, [this] { requestUpdate(); })) return true;
+  if (MossPopup::input(popup, mappedInput, [this] { requestUpdate(); })) return true;
   bleturner::TypedKey key;
   while (bleturner::popTypedKey(key)) {
     using S = bleturner::TypedSpecial;
@@ -221,7 +223,9 @@ void MossWorldActivity::drawFooter() {
     MossWorldInk ink(renderer);
     world::drawMap(ink, map, x, y, PREVIEW_CELL);
   } else {
-    const char* hint = mapState == world::MapState::Missing ? "Tap to draw the map" : "Could not read the map";
+    const char* hint = mapState == world::MapState::Missing
+                           ? (mappedInput.hasTouch() ? "Tap to draw the map" : "Press M to draw the map")
+                           : "Could not read the map";
     renderer.drawText(UI_12_FONT_ID, x + (PREVIEW_W - renderer.getTextWidth(UI_12_FONT_ID, hint)) / 2,
                       y + (PREVIEW_H - renderer.getLineHeight(UI_12_FONT_ID)) / 2, hint);
   }
@@ -232,6 +236,8 @@ void MossWorldActivity::drawFooter() {
   snprintf(line, sizeof(line), total == 1 ? "%d page" : "%d pages", total);
   renderer.drawText(UI_12_FONT_ID, x, y, line, true, EpdFontFamily::BOLD);
   y += renderer.getLineHeight(UI_12_FONT_ID) + 6;
-  const char* note = message.empty() ? "Link pages with [[Name]]" : message.c_str();
+  const char* note = !message.empty()         ? message.c_str()
+                     : mappedInput.hasTouch() ? "Link pages with [[Name]]"
+                                              : "M map, Q question, [[Name]] links";
   renderer.drawText(SMALL_FONT_ID, x, y, renderer.truncatedText(SMALL_FONT_ID, note, PREVIEW_W).c_str());
 }

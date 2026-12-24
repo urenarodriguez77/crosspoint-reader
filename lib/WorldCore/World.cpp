@@ -40,6 +40,26 @@ constexpr const char* QUESTIONS[KIND_COUNT][QUESTIONS_PER_KIND] = {
      "How is it remembered today?", "Who was somewhere else that day, and why?", "What could have stopped it?",
      "What did it make possible?", "What ended on the same day?"}};
 
+// Asked as well as the ones above.
+constexpr int GENRE_QUESTIONS = 3;
+constexpr const char* MORE_QUESTIONS[GENRE_COUNT][KIND_COUNT][GENRE_QUESTIONS] = {
+    {{"Which god or ghost is owed a gift here?", "What is buried under it?", "Which road here is no longer used?"},
+     {"What oath binds them?", "What omen were they born under?", "Which old tale do they think is about them?"},
+     {"What relic do they guard?", "Which crown do they not bow to?", "What do they swear on?"},
+     {"Which saint or spell keeps it away?", "What is it called in the old tongue?", "What did it guard, long ago?"},
+     {"Whose name is worked into it?", "What does it do on a night with no moon?", "What does it want?"},
+     {"Which part is only sung?", "Who may not hear it?", "What bargain does it hide?"},
+     {"What sign came the night before?", "Which house ended there?", "What grows there now?"}},
+    {{"What keeps the air, light or water on?", "Who watches the cameras here?", "What do the lower levels call it?"},
+     {"What was replaced in them, and does it still hurt?", "What does their record say that is wrong?",
+      "Who holds their debt?"},
+     {"What do they do with what they know about people?", "Which machine do they depend on?",
+      "Which planet or street do they not control?"},
+     {"Was it found, grown or built?", "What does it hear that we cannot?", "What happens to a crew that finds one?"},
+     {"Who can switch it off?", "What does it record?", "What does it do when no one is using it?"},
+     {"Which file about it is locked?", "Who gains if people keep believing it?", "What did the first signal say?"},
+     {"What did the log leave out?", "Who had left the day before?", "What still does not work since then?"}}};
+
 constexpr const char* STARTS[] = {"Al", "Bre", "Cor", "Da",  "Es",   "Fen", "Gal",  "Hal", "Is",   "Jor",
                                   "Ka", "Lum", "Mor", "Ny",  "Or",   "Per", "Quil", "Ros", "Sel",  "Tam",
                                   "Ul", "Ver", "Wyn", "Yar", "Zeph", "Ash", "Oth",  "Ily", "Thal", "Riv"};
@@ -53,6 +73,24 @@ constexpr const char* FACTION_NOUNS[] = {"Hand", "Choir", "Ledger", "Lantern", "
 constexpr const char* ITEM_NOUNS[] = {"Key", "Bell", "Mirror", "Knife", "Compass", "Crown", "Thread", "Lamp"};
 constexpr const char* LORE_NOUNS[] = {"Law", "Hymn", "Bargain", "Prophecy", "Calendar", "Curse", "Tongue", "Rite"};
 constexpr const char* EVENT_NOUNS[] = {"War", "Frost", "Wedding", "Flood", "Truce", "Eclipse", "Fire", "Return"};
+
+constexpr const char* SF_PERSON_FIRST[] = {"Ada",  "Bex", "Cato", "Dex",  "Ines",  "Juno", "Kai",  "Lio",
+                                           "Mara", "Nox", "Oren", "Pax",  "Rho",   "Sol",  "Tae",  "Vika",
+                                           "Wren", "Xan", "Yuki", "Zane", "Imani", "Teo",  "Noor", "Ravi"};
+constexpr const char* SF_PERSON_LAST[] = {"Voss",  "Okoro", "Lin",  "Marsh", "Tanaka", "Reyes", "Kade",  "Sorin",
+                                          "Halse", "Quill", "Osei", "Drax",  "Ibarra", "Novak", "Sable", "Flint"};
+constexpr const char* SF_PLACES[] = {"Station", "Prime", "Deep",   "Yard",  "Heights",
+                                     "Ring",    "Gate",  "Colony", "Array", "Dock"};
+constexpr const char* SF_ADJECTIVES[] = {"Silent", "Neon",  "Zero",  "Second",   "Orbital", "Glass",
+                                         "Broken", "Ninth", "Black", "Borrowed", "Iron",    "Last"};
+constexpr const char* SF_BEAST_ENDS[] = {"drone", "crawler", "mite", "swarm", "jelly", "worm", "shell", "runner"};
+constexpr const char* SF_FACTION_NOUNS[] = {"Syndicate",  "Union",  "Fleet",  "Protocol",
+                                            "Collective", "Bureau", "Signal", "Crew"};
+constexpr const char* SF_ITEM_NOUNS[] = {"Core", "Chip", "Drive", "Beacon", "Suit", "Key", "Lens", "Reactor"};
+constexpr const char* SF_LORE_NOUNS[] = {"Directive", "Signal",   "Theorem",  "Accord",
+                                         "Broadcast", "Equation", "Protocol", "Archive"};
+constexpr const char* SF_EVENT_NOUNS[] = {"Blackout", "Launch", "Strike",     "Breach",
+                                          "Contact",  "Merger", "Evacuation", "Crash"};
 
 template <size_t N>
 const char* pick(const char* const (&list)[N], Random& rng) {
@@ -192,11 +230,46 @@ bool eventYear(const std::string_view text, int& year) {
   return false;
 }
 
-const char* question(const Kind kind, Random& rng) {
-  return QUESTIONS[static_cast<int>(kind)][rng.below(QUESTIONS_PER_KIND)];
+const char* genreName(const Genre genre) { return genre == Genre::SciFi ? "Science fiction" : "Fantasy"; }
+
+const char* question(const Kind kind, const Genre genre, Random& rng) {
+  const int n = rng.below(QUESTIONS_PER_KIND + GENRE_QUESTIONS);
+  const int k = static_cast<int>(kind);
+  return n < QUESTIONS_PER_KIND ? QUESTIONS[k][n] : MORE_QUESTIONS[static_cast<int>(genre)][k][n - QUESTIONS_PER_KIND];
 }
 
-std::string makeName(const Kind kind, Random& rng) {
+namespace {
+std::string sciFiName(const Kind kind, Random& rng) {
+  auto titled = [&](const char* noun) { return std::string("The ") + pick(SF_ADJECTIVES, rng) + " " + noun; };
+  switch (kind) {
+    case Kind::Place: {
+      const std::string root = std::string(pick(STARTS, rng)) + pick(MIDDLES, rng);
+      if (rng.below(4) == 0) return "Sector " + std::to_string(2 + rng.below(97));
+      return root + " " + pick(SF_PLACES, rng);
+    }
+    case Kind::Person: {
+      const std::string first = pick(SF_PERSON_FIRST, rng);
+      return first + " " + pick(SF_PERSON_LAST, rng);
+    }
+    case Kind::Creature: {
+      const std::string first = pick(SF_ADJECTIVES, rng);
+      return first + " " + pick(SF_BEAST_ENDS, rng);
+    }
+    case Kind::Faction:
+      return titled(pick(SF_FACTION_NOUNS, rng));
+    case Kind::Item:
+      return titled(pick(SF_ITEM_NOUNS, rng));
+    case Kind::Lore:
+      return titled(pick(SF_LORE_NOUNS, rng));
+    case Kind::Event:
+      return titled(pick(SF_EVENT_NOUNS, rng));
+  }
+  return {};
+}
+}  // namespace
+
+std::string makeName(const Kind kind, const Genre genre, Random& rng) {
+  if (genre == Genre::SciFi) return sciFiName(kind, rng);
   std::string root = pick(STARTS, rng);
   const char last = root.back();
   const bool vowel = last == 'a' || last == 'e' || last == 'i' || last == 'o' || last == 'u' || last == 'y';

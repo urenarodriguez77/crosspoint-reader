@@ -24,11 +24,13 @@ class MossWorldMapActivity final : public Activity {
   bool ownsTouchStroke() const override { return stroking; }
 
  private:
-  // Tool numbers: 0 is the pin, 1 to 9 paint a terrain, then two one-shot buttons.
+  // Tool numbers: 0 is the pin, 1 to 9 paint with a brush of the open set, then
+  // the button that switches the set and two one-shot buttons.
   static constexpr int TOOL_PIN = 0;
-  static constexpr int TOOL_UNDO = world::TERRAIN_COUNT + 1;
-  static constexpr int TOOL_NEW = world::TERRAIN_COUNT + 2;
-  static constexpr int TOOL_COUNT = world::TERRAIN_COUNT + 3;
+  static constexpr int TOOL_SET = world::BRUSH_COUNT + 1;
+  static constexpr int TOOL_UNDO = world::BRUSH_COUNT + 2;
+  static constexpr int TOOL_NEW = world::BRUSH_COUNT + 3;
+  static constexpr int TOOL_COUNT = world::BRUSH_COUNT + 4;
 
   struct Layout {
     int cell;
@@ -38,12 +40,18 @@ class MossWorldMapActivity final : public Activity {
     int toolY;
     int toolW;
     int toolH;
+    int toolColumns;
+    int textX;  // back arrow, title and status
+    int textW;
+    bool beside;  // tools and text beside the map, not around it (short screens)
   };
   Layout layout() const;
+  static int toolAt(const Layout& at, int x, int y);
   bool tileAt(int x, int y, int& col, int& row) const;
 
   bool handleKeys();
   void pickTool(int tool);
+  void switchBrushes();
   void useTool(int col, int row);
   void beginStroke();
   void paintTo(int col, int row);
@@ -69,6 +77,7 @@ class MossWorldMapActivity final : public Activity {
   bool unreadable = false;  // map.txt exists but could not be read: never overwrite it
   world::Terrain before[world::Map::H][world::Map::W] = {};
   bool canUndo = false;
+  world::Brushes brushes = world::Brushes::Land;
   int tool = TOOL_PIN;
   int cursorX = world::Map::W / 2;
   int cursorY = world::Map::H / 2;

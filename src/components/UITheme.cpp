@@ -73,6 +73,11 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
   metricsValid = false;
 }
 
+bool UITheme::shortScreen() {
+  const auto& board = BoardConfig::ACTIVE;
+  return board.displayHeight < 320 && board.displayWidth > 2 * board.displayHeight;
+}
+
 const ThemeMetrics& UITheme::getMetrics() const {
   // hasTouch() (inside buttonHintsHidden()) can flip once touch init completes after
   // static construction, so the cached copy is refreshed when the flag differs
@@ -82,6 +87,18 @@ const ThemeMetrics& UITheme::getMetrics() const {
     adjustedMetrics = *currentMetrics;
     if (hintsHidden) {
       adjustedMetrics.buttonHintsHeight = 0;
+    }
+    if (shortScreen()) {
+      // Status and title share one row, and rows sit closer together.
+      adjustedMetrics.topPadding = 0;
+      adjustedMetrics.batteryBarHeight = 0;
+      adjustedMetrics.headerHeight = 40;
+      adjustedMetrics.verticalSpacing = 6;
+      adjustedMetrics.listRowHeight = 36;
+      adjustedMetrics.optionPopupItemSpacing = 2;
+      adjustedMetrics.optionPopupInnerPadding = 10;
+      adjustedMetrics.optionPopupSelectionVPadding = 4;
+      adjustedMetrics.optionPopupDialogSideMargin = 6;
     }
     metricsForHiddenHints = hintsHidden;
     metricsValid = true;

@@ -43,6 +43,9 @@ class Store {
 
   std::vector<std::string> worlds();
   Result createWorld(std::string_view rawName, std::string& name);
+  // Kept in the world's world.txt; a world without one is fantasy.
+  Genre genre(const std::string& world);
+  bool setGenre(const std::string& world, Genre genre);
   Result renameWorld(const std::string& from, std::string_view rawName);
   // Deleting moves things to /moss/worlds/.trash, so a computer can restore them.
   Result trashWorld(const std::string& name);

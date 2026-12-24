@@ -29,6 +29,8 @@ class MossWorldListActivity final : public UiListActivity {
   void openWorld(const std::string& name);
   void askName(std::string initial);
   void askRename(const std::string& name);
+  // Then opens the world when it was just made.
+  void askGenre(const std::string& name, bool thenOpen);
   void openMenu(const std::string& name);
 
   std::vector<std::string> worlds;

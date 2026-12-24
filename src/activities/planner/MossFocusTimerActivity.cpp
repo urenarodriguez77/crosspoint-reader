@@ -11,38 +11,40 @@
 #include "MappedInputManager.h"
 #include "MossWins.h"
 #include "activities/RenderLock.h"
+#include "components/UITheme.h"
 #include "fontIds.h"
 
 namespace {
 constexpr unsigned long MINUTE_MS = 60UL * 1000UL;
 constexpr unsigned long STOP_CONFIRM_MS = 5000;
 constexpr int DIGIT_H = 150;
+constexpr int DIGIT_H_SHORT = 84;  // on a short screen
 constexpr int DIGIT_W = 80;
 constexpr int SEGMENT = 16;  // stroke thickness of the big digits
 constexpr int DIGIT_GAP = 24;
 
-// Seven-segment digit in a DIGIT_W x DIGIT_H box: sharp on e-ink at any size,
+// Seven-segment digit in a DIGIT_W x height box: sharp on e-ink at any size,
 // and no large font in flash.
-void drawDigit(const GfxRenderer& r, const int x, const int y, const int digit) {
+void drawDigit(const GfxRenderer& r, const int x, const int y, const int height, const int digit) {
   // Segments a..g as bits 0..6.
   static constexpr uint8_t MASKS[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
   const uint8_t m = MASKS[digit % 10];
-  const int half = DIGIT_H / 2;
+  const int half = height / 2;
   if (m & 0x01) r.fillRect(x, y, DIGIT_W, SEGMENT);                          // a
   if (m & 0x02) r.fillRect(x + DIGIT_W - SEGMENT, y, SEGMENT, half);         // b
   if (m & 0x04) r.fillRect(x + DIGIT_W - SEGMENT, y + half, SEGMENT, half);  // c
-  if (m & 0x08) r.fillRect(x, y + DIGIT_H - SEGMENT, DIGIT_W, SEGMENT);      // d
+  if (m & 0x08) r.fillRect(x, y + height - SEGMENT, DIGIT_W, SEGMENT);       // d
   if (m & 0x10) r.fillRect(x, y + half, SEGMENT, half);                      // e
   if (m & 0x20) r.fillRect(x, y, SEGMENT, half);                             // f
   if (m & 0x40) r.fillRect(x, y + half - SEGMENT / 2, DIGIT_W, SEGMENT);     // g
 }
 
-void drawNumber(const GfxRenderer& r, const int centerX, const int y, const int value) {
+void drawNumber(const GfxRenderer& r, const int centerX, const int y, const int height, const int value) {
   char text[8];
   snprintf(text, sizeof(text), "%d", value);
   const int count = static_cast<int>(strlen(text));
   int x = centerX - (count * DIGIT_W + (count - 1) * DIGIT_GAP) / 2;
-  for (int i = 0; i < count; ++i, x += DIGIT_W + DIGIT_GAP) drawDigit(r, x, y, text[i] - '0');
+  for (int i = 0; i < count; ++i, x += DIGIT_W + DIGIT_GAP) drawDigit(r, x, y, height, text[i] - '0');
 }
 
 // Clips `text` to `width` pixels, ending in "..." when cut.
@@ -163,21 +165,24 @@ void MossFocusTimerActivity::render(RenderLock&&) {
     const unsigned long leftMs = elapsed >= total ? 0 : total - elapsed;
     shownLeft = static_cast<int>((leftMs + MINUTE_MS - 1) / MINUTE_MS);
 
-    int y = 12 + smallH + 16;
+    const bool shortScreen = UITheme::shortScreen();
+    const int digitH = shortScreen ? DIGIT_H_SHORT : DIGIT_H;
+    int y = shortScreen ? 24 : 12 + smallH + 16;
     renderer.drawCenteredText(NOTOSANS_16_FONT_ID, y, taskLine.c_str(), true, EpdFontFamily::BOLD);
-    y += textH + 24;
-    drawNumber(renderer, width / 2, y, shownLeft);
-    y += DIGIT_H + 16;
+    y += textH + (shortScreen ? 10 : 24);
+    drawNumber(renderer, width / 2, y, digitH, shownLeft);
+    y += digitH + (shortScreen ? 4 : 16);
     renderer.drawCenteredText(NOTOSANS_16_FONT_ID, y, shownLeft == 1 ? "minute left" : "minutes left");
-    y += textH + 20;
+    y += textH + (shortScreen ? 4 : 20);
     // Progress bar: filled part is time already focused.
     const int barH = 14;
     renderer.drawRect(left, y, column, barH);
     const int filled = static_cast<int>(static_cast<uint64_t>(column - 4) * elapsed / total);
     renderer.fillRect(left + 2, y + 2, std::min(filled, column - 4), barH - 4);
 
-    const char* hint =
-        stopAskedMs != 0 ? "Press Back or tap again to stop. Your minutes still count." : "Back or tap: stop early";
+    const char* hint = stopAskedMs != 0         ? "Once more to stop. Your minutes still count."
+                       : mappedInput.hasTouch() ? "Back or tap: stop early"
+                                                : "Esc: stop early";
     renderer.drawCenteredText(SMALL_FONT_ID, height - smallH - 10, hint, true,
                               stopAskedMs != 0 ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
     // Fast refresh once a minute, with a full clean every ten to clear ghosting.
@@ -213,6 +218,7 @@ void MossFocusTimerActivity::render(RenderLock&&) {
   const int barH = 14;
   renderer.drawRect(left, y, column, barH);
   renderer.fillRect(left + 2, y + 2, (column - 4) * stats.xpInLevel / std::max(1, stats.xpForLevel), barH - 4);
-  renderer.drawCenteredText(SMALL_FONT_ID, height - smallH - 10, "Tap or press any button to go back");
+  renderer.drawCenteredText(SMALL_FONT_ID, height - smallH - 10,
+                            mappedInput.hasTouch() ? "Tap or press any button to go back" : "Enter: go back");
   renderer.displayBuffer(HalDisplay::HALF_REFRESH);
 }

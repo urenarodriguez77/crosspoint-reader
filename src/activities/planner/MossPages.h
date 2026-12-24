@@ -19,6 +19,9 @@ constexpr size_t MAX_BYTES = 64 * 1024;
 void list(std::vector<MossPage>& out);
 // Path for the next unused page number, or "" when all are taken.
 std::string nextPath();
-bool load(const std::string& path, std::string& text);
+// A path for the same text next to a page that must be kept, or "".
+std::string freePath(const std::string& path);
+// isNew: there was no such file (or no card).
+bool load(const std::string& path, std::string& text, bool& isNew);
 bool save(const std::string& path, const std::string& text);
 }  // namespace MossPages

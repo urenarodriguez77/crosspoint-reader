@@ -6,6 +6,7 @@
 
 #include <utility>
 
+#include "MossPopup.h"
 #include "MossWorldActivity.h"
 #include "MossWorldKit.h"
 #include "activities/RenderLock.h"
@@ -72,7 +73,7 @@ void MossWorldListActivity::askName(std::string initial) {
     const auto made = MossWorldKit::store().createWorld(std::get<KeyboardResult>(result.data).text, name);
     nextMessage = world::messageFor(made);
     reload(name);
-    if (made == world::Result::Ok) openWorld(name);
+    if (made == world::Result::Ok) askGenre(name, true);
   });
 }
 
@@ -88,13 +89,29 @@ void MossWorldListActivity::askRename(const std::string& name) {
   });
 }
 
+void MossWorldListActivity::askGenre(const std::string& name, const bool thenOpen) {
+  const char* options[] = {world::genreName(world::Genre::Fantasy), world::genreName(world::Genre::SciFi)};
+  const int now = static_cast<int>(MossWorldKit::store().genre(name));
+  menu.show("What kind of world?", "Sets the names, the questions and the first map. You can change it later.", options,
+            world::GENRE_COUNT, now, [this, name, thenOpen](const int choice) {
+              if (!MossWorldKit::store().setGenre(name, static_cast<world::Genre>(choice))) {
+                nextMessage = world::messageFor(world::Result::IoError);
+                reload(name);
+              } else if (thenOpen) {
+                openWorld(name);
+              }
+            });
+  requestUpdate();
+}
+
 void MossWorldListActivity::openMenu(const std::string& name) {
-  const char* options[] = {"Open", "Rename", "Move to trash"};
+  const char* options[] = {"Open", "Rename", "Fantasy or science fiction", "Move to trash"};
   app.clearTapFlash();
-  menu.show("World", name.c_str(), options, 3, 0, [this, name](const int choice) {
+  menu.show("World", name.c_str(), options, 4, 0, [this, name](const int choice) {
     if (choice == 0) openWorld(name);
     if (choice == 1) askRename(name);
-    if (choice == 2) {
+    if (choice == 2) askGenre(name, false);
+    if (choice == 3) {
       nextMessage = world::messageFor(MossWorldKit::store().trashWorld(name));
       reload();
     }
@@ -119,7 +136,7 @@ void MossWorldListActivity::onRowLongPress(const int index) {
 }
 
 bool MossWorldListActivity::handleCustomInput() {
-  if (MossWorldKit::popupInput(menu, mappedInput, [this] { requestUpdate(); })) return true;
+  if (MossPopup::input(menu, mappedInput, [this] { requestUpdate(); })) return true;
   bleturner::TypedKey key;
   while (bleturner::popTypedKey(key)) {
     using S = bleturner::TypedSpecial;
@@ -132,6 +149,9 @@ bool MossWorldListActivity::handleCustomInput() {
       moveSelectionTo((nav.selected + count - 1) % count);
     } else if (key.special == S::Down) {
       moveSelectionTo((nav.selected + 1) % count);
+    } else if (key.special == S::Right) {
+      onRowLongPress(nav.selected);
+      return true;
     } else if (key.special == S::Enter) {
       activateIndex(nav.selected);
       return true;

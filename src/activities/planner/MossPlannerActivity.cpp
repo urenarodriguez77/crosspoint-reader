@@ -18,6 +18,7 @@
 #include "MossInboxActivity.h"
 #include "MossMoodActivity.h"
 #include "MossOrientation.h"
+#include "MossPopup.h"
 #include "MossRoutines.h"
 #include "MossRoutinesActivity.h"
 #include "MossSyncActivity.h"
@@ -37,13 +38,21 @@ constexpr const char* ADD_LABEL = "+ Add task";
 constexpr int PANEL_PERCENT = 32;
 constexpr int PANEL_GAP = 16;
 constexpr int PANEL_PAD = 10;
-constexpr int16_t BUTTON_H = 56;
 constexpr int GRID_COLUMNS = 4;
 constexpr int GRID_ROWS = 2;  // eight icon buttons
 constexpr int GRID_GAP = 8;
 constexpr int STAT_ICON = 20;
 constexpr uint8_t CTRL_MASK = 0x11;  // left or right Ctrl in HID modifier bits
+
+constexpr int KEY_LABEL_H = 16;
 }  // namespace
+
+const MossPlannerActivity::PanelIcon MossPlannerActivity::PANEL_ICONS[PANEL_BUTTONS] = {
+    {icon_moss_writing_32, PANEL_WRITING, "Tab"}, {icon_moss_dump_32, PANEL_DUMP, "D"},
+    {icon_moss_focus_32, PANEL_FOCUS, "F"},       {icon_moss_routines_32, PANEL_ROUTINES, "R"},
+    {icon_moss_mood_32, PANEL_MOOD, "E"},         {icon_moss_wins_32, PANEL_WINS, "W"},
+    {icon_moss_sync_32, PANEL_SYNC, "S"},         {icon_moss_worlds_32, PANEL_WORLDS, "B"},
+};
 
 MossPlannerActivity::MossPlannerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
     : UiListActivity("MossPlanner", renderer, mappedInput, /*wantsTouchLongPress=*/true) {}
@@ -364,7 +373,7 @@ void MossPlannerActivity::openWriting() {
 }
 
 bool MossPlannerActivity::handleCustomInput() {
-  if (taskMenu.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
+  if (MossPopup::input(taskMenu, mappedInput, [this] { requestUpdate(); })) return true;
   bleturner::TypedKey key;
   while (bleturner::popTypedKey(key)) {
     using S = bleturner::TypedSpecial;
@@ -397,6 +406,10 @@ bool MossPlannerActivity::handleCustomInput() {
         openWorlds();
         return true;
       }
+      if (key.ch == 's' || key.ch == 'S') {
+        openBackup();
+        return true;
+      }
       continue;  // other shortcuts are not text
     }
     if (key.ch >= '0' && key.ch <= '3') {
@@ -417,6 +430,9 @@ bool MossPlannerActivity::handleCustomInput() {
     } else if (key.special == S::Down) {
       moveSelectionTo((nav.selected + 1) % count);
       requestUpdate();
+    } else if (key.special == S::Right) {
+      onRowLongPress(nav.selected);
+      return true;
     } else if (key.special == S::Enter || key.ch == ' ') {
       activateIndex(nav.selected);
       return true;
@@ -469,7 +485,13 @@ void MossPlannerActivity::render(RenderLock&& lock) {
   UiListActivity::render(std::move(lock));
 }
 
+// Without touch each icon carries the Ctrl key that opens it.
+int16_t MossPlannerActivity::keyHeight() const { return mappedInput.hasTouch() ? 0 : KEY_LABEL_H; }
+
+int16_t MossPlannerActivity::buttonHeight() const { return UITheme::shortScreen() ? 52 : 56; }
+
 void MossPlannerActivity::buildScreen(UiScreen& screen) {
+  const int16_t buttonH = buttonHeight();
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   screen.setContentMarginFromScreen(
@@ -485,27 +507,17 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
   panel = fui::Rect{static_cast<int16_t>(body.right() - panelW), body.y, panelW, body.height};
   screen.insetContent(fui::Insets{0, static_cast<int16_t>(panelW + PANEL_GAP), 0, 0});
 
-  // Icon buttons in a grid; tasks keep the room text would take.
-  struct PanelIcon {
-    const freeink::Icon& icon;
-    PanelButton which;
-  };
-  static const PanelIcon buttons[] = {
-      {icon_moss_writing_32, PANEL_WRITING},   {icon_moss_dump_32, PANEL_DUMP},     {icon_moss_focus_32, PANEL_FOCUS},
-      {icon_moss_routines_32, PANEL_ROUTINES}, {icon_moss_mood_32, PANEL_MOOD},     {icon_moss_wins_32, PANEL_WINS},
-      {icon_moss_sync_32, PANEL_SYNC},         {icon_moss_worlds_32, PANEL_WORLDS},
-  };
   const int cellW = (panel.width - 2 * PANEL_PAD - (GRID_COLUMNS - 1) * GRID_GAP) / GRID_COLUMNS;
-  for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
+  for (int i = 0; i < PANEL_BUTTONS; ++i) {
     const int col = static_cast<int>(i) % GRID_COLUMNS;
     const int row = static_cast<int>(i) / GRID_COLUMNS;
     fui::ButtonProps button;
-    button.icon = fui::bitmapFromIcon(buttons[i].icon);
+    button.icon = fui::bitmapFromIcon(PANEL_ICONS[i].icon);
     button.action = ACTION_PANEL;
-    button.value = buttons[i].which;
+    button.value = PANEL_ICONS[i].which;
     screen.button(button, fui::Rect{static_cast<int16_t>(panel.x + PANEL_PAD + col * (cellW + GRID_GAP)),
-                                    static_cast<int16_t>(panel.y + PANEL_PAD + row * (BUTTON_H + GRID_GAP)),
-                                    static_cast<int16_t>(cellW), BUTTON_H});
+                                    static_cast<int16_t>(panel.y + PANEL_PAD + row * (buttonH + GRID_GAP)),
+                                    static_cast<int16_t>(cellW), static_cast<int16_t>(buttonH - keyHeight())});
   }
 
   fui::ListProps props;
@@ -526,7 +538,19 @@ void MossPlannerActivity::drawFooter() {
   renderer.fillRect(panel.x - PANEL_GAP / 2, panel.y, 1, panel.height);
   const int left = panel.x + PANEL_PAD;
   const int width = panel.width - 2 * PANEL_PAD;
-  int y = panel.y + PANEL_PAD + GRID_ROWS * (BUTTON_H + GRID_GAP) + PANEL_PAD;
+  if (keyHeight() > 0) {
+    const int gridCell = (width - (GRID_COLUMNS - 1) * GRID_GAP) / GRID_COLUMNS;
+    for (int i = 0; i < PANEL_BUTTONS; ++i) {
+      const int centerX = left + static_cast<int>(i % GRID_COLUMNS) * (gridCell + GRID_GAP) + gridCell / 2;
+      const int bottom =
+          panel.y + PANEL_PAD + static_cast<int>(i / GRID_COLUMNS) * (buttonHeight() + GRID_GAP) + buttonHeight();
+      renderer.drawText(SMALL_FONT_ID, centerX - renderer.getTextWidth(SMALL_FONT_ID, PANEL_ICONS[i].key) / 2,
+                        bottom - KEY_LABEL_H, PANEL_ICONS[i].key);
+    }
+    const char* hint = "Hold Ctrl for these keys";
+    renderer.drawText(SMALL_FONT_ID, left, panel.y + panel.height - renderer.getLineHeight(SMALL_FONT_ID), hint);
+  }
+  int y = panel.y + PANEL_PAD + GRID_ROWS * (buttonHeight() + GRID_GAP) + PANEL_PAD;
   renderer.fillRect(left, y, width, 1);
   y += PANEL_PAD + 4;
 

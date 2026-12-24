@@ -434,7 +434,15 @@ void ActivityManager::popActivity() {
   pendingAction = PendingAction::Pop;
 }
 
-bool ActivityManager::preventAutoSleep() const { return currentActivity && currentActivity->preventAutoSleep(); }
+bool ActivityManager::preventAutoSleep() const {
+  return hasUnsavedText() || (currentActivity && currentActivity->preventAutoSleep());
+}
+
+bool ActivityManager::hasUnsavedText() const {
+  if (currentActivity && currentActivity->hasUnsavedText()) return true;
+  return std::any_of(stackActivities.begin(), stackActivities.end(),
+                     [](const auto& activity) { return activity->hasUnsavedText(); });
+}
 
 bool ActivityManager::requiresExclusiveStorageLoop() const {
   return currentActivity && currentActivity->requiresExclusiveStorageLoop();

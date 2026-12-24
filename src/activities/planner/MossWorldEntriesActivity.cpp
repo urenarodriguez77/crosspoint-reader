@@ -6,6 +6,7 @@
 
 #include <utility>
 
+#include "MossPopup.h"
 #include "MossWorldKit.h"
 #include "MossWorldMapActivity.h"
 #include "MossWriterActivity.h"
@@ -131,7 +132,7 @@ void MossWorldEntriesActivity::openOnMap(const world::Entry& entry) {
 
 void MossWorldEntriesActivity::askNewName(std::string initial) {
   const bool offered = initial.empty();
-  if (offered) initial = world::makeName(center.kind, MossWorldKit::random());
+  if (offered) initial = world::makeName(center.kind, MossWorldKit::store().genre(worldName), MossWorldKit::random());
   auto editor =
       makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, offered ? "Name (or keep this one)" : "Name",
                                                std::move(initial), world::MAX_NAME, InputType::Text);
@@ -175,7 +176,8 @@ void MossWorldEntriesActivity::askLine(const world::Entry& entry) {
 }
 
 void MossWorldEntriesActivity::askQuestion(const world::Entry& entry) {
-  const std::string question = world::question(entry.kind, MossWorldKit::random());
+  const std::string question =
+      world::question(entry.kind, MossWorldKit::store().genre(worldName), MossWorldKit::random());
   const char* options[] = {"Answer it", "Another question"};
   menu.show(entry.name.c_str(), question.c_str(), options, 2, 0, [this, entry, question](const int choice) {
     if (choice == 1) askQuestion(entry);
@@ -248,7 +250,7 @@ void MossWorldEntriesActivity::activateIndex(const int index) {
 }
 
 bool MossWorldEntriesActivity::handleCustomInput() {
-  if (MossWorldKit::popupInput(menu, mappedInput, [this] { requestUpdate(); })) return true;
+  if (MossPopup::input(menu, mappedInput, [this] { requestUpdate(); })) return true;
   bleturner::TypedKey key;
   while (bleturner::popTypedKey(key)) {
     using S = bleturner::TypedSpecial;

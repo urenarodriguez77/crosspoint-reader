@@ -11,9 +11,12 @@ struct TerrainInfo {
   char code;
   const char* name;
 };
-constexpr TerrainInfo TERRAINS[TERRAIN_COUNT] = {{'~', "Sea"},   {'.', "Plains"}, {'T', "Forest"},
-                                                 {'n', "Hills"}, {'^', "Peaks"},  {':', "Desert"},
-                                                 {'%', "Swamp"}, {'=', "River"},  {'+', "Road"}};
+constexpr TerrainInfo TERRAINS[TERRAIN_COUNT] = {
+    {'~', "Sea"},   {'.', "Plains"}, {'T', "Forest"}, {'n', "Hills"},  {'^', "Peaks"}, {':', "Desert"},
+    {'%', "Swamp"}, {'=', "River"},  {'+', "Road"},   {'h', "Homes"},  {'I', "Tower"}, {'o', "Domes"},
+    {'w', "Works"}, {'p', "Park"},   {'P', "Port"},   {'#', "Street"}, {'H', "Rail"}};
+constexpr Terrain CITY[BRUSH_COUNT] = {Terrain::Sea,  Terrain::Homes, Terrain::Towers, Terrain::Domes, Terrain::Works,
+                                       Terrain::Park, Terrain::Port,  Terrain::Street, Terrain::Rail};
 
 bool terrainFrom(const char code, Terrain& out) {
   for (int i = 0; i < TERRAIN_COUNT; ++i) {
@@ -47,7 +50,78 @@ constexpr int DY[4] = {-1, 0, 1, 0};
 
 const char* terrainName(const Terrain t) { return TERRAINS[static_cast<int>(t)].name; }
 
-void Map::generate(const uint32_t seed) {
+Terrain brush(const Brushes set, const int index) {
+  return set == Brushes::City ? CITY[index] : static_cast<Terrain>(index);
+}
+
+const char* brushName(const Brushes set, const int index) {
+  const Terrain t = brush(set, index);
+  return set == Brushes::City && t == Terrain::Sea ? "Water" : terrainName(t);
+}
+
+void Map::generate(const uint32_t seed, const Brushes set) {
+  if (set == Brushes::City) {
+    generateCity(seed);
+  } else {
+    generateLand(seed);
+  }
+}
+
+// A city on the water: uneven streets, towers in the middle, homes around them,
+// works and a port by the shore, and one railway across it all.
+void Map::generateCity(const uint32_t seed) {
+  Random rng(seed);
+  const uint32_t shoreSeed = rng.next();
+  const uint32_t useSeed = rng.next();
+  const bool top = rng.below(2) == 0;  // which side the water is on
+  const int centerX = 12 + rng.below(W - 24);
+  const int centerY = top ? 11 + rng.below(3) : 6 + rng.below(3);
+
+  int shore[W];
+  for (int x = 0; x < W; ++x) shore[x] = 2 + noiseAt(shoreSeed, x, 0, 8) * 4 / 255;
+  auto fromShore = [&](const int x, const int y) { return (top ? y : H - 1 - y) - shore[x]; };
+
+  bool acrossAt[H] = {};
+  bool downAt[W] = {};
+  for (int y = 2 + rng.below(2); y < H; y += 3 + rng.below(2)) acrossAt[y] = true;
+  for (int x = 1 + rng.below(3); x < W; x += 3 + rng.below(3)) downAt[x] = true;
+
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const int land = fromShore(x, y);
+      if (land < 0) {
+        tiles[y][x] = Terrain::Sea;
+        continue;
+      }
+      const int dx = x - centerX;
+      const int dy = (y - centerY) * 2;  // the map is wide, so the middle is too
+      const int far = dx * dx + dy * dy;
+      const int use = noiseAt(useSeed, x, y, 4);
+      const bool edge = far > 420;
+      if (acrossAt[y] || downAt[x]) {
+        tiles[y][x] = edge && use < 120 ? Terrain::Plains : Terrain::Street;
+      } else if (far < 60) {
+        tiles[y][x] = use > 200 ? Terrain::Park : Terrain::Towers;
+      } else if (land < 2 && use > 110) {
+        tiles[y][x] = use > 150 ? Terrain::Port : Terrain::Works;
+      } else if (use > 185) {
+        tiles[y][x] = Terrain::Park;
+      } else if (use < 62) {
+        tiles[y][x] = edge ? Terrain::Domes : Terrain::Works;
+      } else {
+        tiles[y][x] = edge && use < 120 ? Terrain::Plains : Terrain::Homes;
+      }
+    }
+  }
+  // The railway keeps to one row and crosses the streets.
+  int railY = centerY + (top ? 3 : -3);
+  while (railY > 0 && railY < H - 1 && acrossAt[railY]) railY += top ? 1 : -1;
+  for (int x = 0; x < W; ++x) {
+    if (tiles[railY][x] != Terrain::Sea) tiles[railY][x] = Terrain::Rail;
+  }
+}
+
+void Map::generateLand(const uint32_t seed) {
   Random rng(seed);
   const uint32_t landSeed = rng.next();
   const uint32_t detailSeed = rng.next();
@@ -294,6 +368,153 @@ void drawTile(Ink& ink, const Map& map, const int col, const int row, const int 
       ink.fill(x + cell / 3, y + cell / 4, u, cell / 2, true);
       ink.fill(x + cell * 2 / 3, y + cell * 5 / 12, u, cell / 3, true);
       break;
+    case Terrain::Homes: {
+      // Two small houses: a filled roof on hollow walls.
+      const int w = std::max(3, cell * 5 / 12);
+      const int roof = std::max(1, cell / 6);
+      const int wall = std::max(1, cell / 5);
+      for (int i = 0; i < (cell >= 9 ? 2 : 1); ++i) {
+        const int left = cell >= 9 ? x + cell / 12 + i * (cell / 2) : cx - w / 2;
+        const int base = cell >= 9 ? y + cell * (i == 0 ? 6 : 11) / 12 : cy + wall;
+        for (int r = 0; r < roof; ++r) {
+          const int in = (roof - 1 - r) * w / (2 * roof);
+          ink.fill(left + in, base - wall - roof + r, w - 2 * in, 1, true);
+        }
+        ink.fill(left, base - wall, w, wall, true);
+        if (cell >= 9) ink.fill(left + u, base - wall, w - 2 * u, wall - u, false);
+      }
+      break;
+    }
+    case Terrain::Towers: {
+      // A tall lit block beside a lower dark one, higher on some tiles.
+      const int w = std::max(2, cell * 5 / 12);
+      const int high = cell * (even ? 11 : 9) / 12;
+      const int low = cell * (even ? 6 : 7) / 12;
+      const int base = y + cell - std::max(1, cell / 12);
+      ink.fill(x + cell / 12, base - high, w, high, true);
+      ink.fill(x + cell - cell / 12 - w, base - low, w, low, true);
+      if (cell >= 9) {
+        for (int wy = base - high + 2 * u; wy < base - u; wy += 2 * u) {
+          ink.fill(x + cell / 12 + u, wy, w - 2 * u, u, false);  // windows
+        }
+      }
+      break;
+    }
+    case Terrain::Domes: {
+      const int r = std::max(2, cell * 5 / 12);
+      const int base = y + cell * 9 / 12;
+      for (int dy = 0; dy <= r; ++dy) {
+        int half = r;
+        while (half * half + dy * dy > r * r + r / 2) --half;
+        ink.fill(cx - half, base - dy, 2 * half + 1, 1, true);
+        // Hollow, with a rib in the middle.
+        if (cell >= 9 && dy > 0 && dy < r - u && half > u) {
+          ink.fill(cx - half + u + 1, base - dy, half - u - 1, 1, false);
+          ink.fill(cx + u, base - dy, half - u, 1, false);
+        }
+      }
+      break;
+    }
+    case Terrain::Works: {
+      // A saw-tooth roof and a chimney.
+      const int base = y + cell * 11 / 12;
+      const int wall = std::max(2, cell / 3);
+      ink.fill(x + cell / 12, base - wall, cell * 10 / 12, wall, true);
+      ink.fill(x + cell * 2 / 12, y + cell / 12, std::max(1, cell / 6), cell * 7 / 12, true);
+      if (cell >= 9) {
+        const int tooth = cell / 4;
+        for (int i = 0; i < 2; ++i) {
+          for (int r = 0; r < tooth; ++r) {
+            ink.fill(x + cell * 5 / 12 + i * tooth, base - wall - tooth + r, r + 1, 1, true);
+          }
+        }
+        ink.fill(x + cell / 2, base - wall + u, cell / 4, std::max(1, u), false);
+      }
+      break;
+    }
+    case Terrain::Park:
+      // Small round bushes, lighter than a forest.
+      for (int i = 0; i < 3; ++i) {
+        const int r = std::max(1, cell / 8);
+        const int bx = x + cell * (i == 0 ? 3 : i == 1 ? 9 : 6) / 12;
+        const int by = y + cell * (i == 2 ? 9 : 4) / 12;
+        ink.fill(bx - r, by - r / 2, 2 * r + 1, r + 1, true);
+        ink.fill(bx - r / 2, by - r, r + 1, 2 * r + 1, true);
+        if (cell < 9) break;
+        ink.fill(bx, by, u, u, false);
+      }
+      break;
+    case Terrain::Port: {
+      // A landing pad for ships of any kind: a ring with a cross.
+      const int r = std::max(2, cell * 5 / 12);
+      for (int dy = -r; dy <= r; ++dy) {
+        int half = r;
+        while (half * half + dy * dy > r * r + r / 2) --half;
+        ink.fill(cx - half, cy + dy, 2 * half + 1, 1, true);
+      }
+      if (cell >= 9) {
+        const int in = r - u;
+        for (int dy = -in; dy <= in; ++dy) {
+          int half = in;
+          while (half * half + dy * dy > in * in + in / 2) --half;
+          ink.fill(cx - half, cy + dy, 2 * half + 1, 1, false);
+        }
+        const int arm = std::max(2, cell / 5);
+        ink.fill(cx - arm, cy - u / 2, 2 * arm + 1, u, true);
+        ink.fill(cx - u / 2, cy - arm, u, 2 * arm + 1, true);
+      }
+      break;
+    }
+    case Terrain::Street: {
+      // Two kerbs with open ground between them; crossings stay open.
+      const int w = std::max(3, cell * 5 / 12);
+      const int lo = -w / 2;
+      const int line = std::max(1, u);
+      bool open[4];
+      bool any = false;
+      for (int d = 0; d < 4; ++d) {
+        open[d] = Map::inside(col + DX[d], row + DY[d]) && at(DX[d], DY[d]) == t;
+        any |= open[d];
+      }
+      if (!any) open[1] = open[3] = true;
+      for (int d = 0; d < 4; ++d) {
+        const bool vertical = d == 0 || d == 2;
+        if (!open[d]) {  // close this side of the middle
+          const int off = d == 1 || d == 2 ? lo + w - line : lo;
+          ink.fill(vertical ? cx + lo : cx + off, vertical ? cy + off : cy + lo, vertical ? w : line,
+                   vertical ? line : w, true);
+          continue;
+        }
+        const int from = d == 0 ? y : d == 3 ? x : (d == 2 ? cy : cx) + lo + w;
+        const int to = d == 0 ? cy + lo : d == 3 ? cx + lo : d == 2 ? y + cell : x + cell;
+        if (to <= from) continue;
+        for (const int side : {lo, lo + w - line}) {
+          ink.fill(vertical ? cx + side : from, vertical ? from : cy + side, vertical ? line : to - from,
+                   vertical ? to - from : line, true);
+        }
+      }
+      break;
+    }
+    case Terrain::Rail: {
+      // One line with sleepers across it.
+      const bool yard = at(0, -1) == t && at(0, 1) == t && at(-1, 0) == t && at(1, 0) == t;  // tracks side by side
+      const bool up = !yard && at(0, -1) == t && row > 0;
+      const bool down = !yard && at(0, 1) == t && row < Map::H - 1;
+      const bool side = (at(-1, 0) == t && col > 0) || (at(1, 0) == t && col < Map::W - 1);
+      const int tie = std::max(1, cell / 4);
+      const int gap = std::max(2, cell / 4);
+      if (side || !(up || down)) {
+        ink.fill(x, cy - u / 2, cell, u, true);
+        for (int i = gap / 2; i < cell; i += gap) ink.fill(x + i, cy - tie, std::max(1, u), 2 * tie + 1, true);
+      }
+      if (up || down) {
+        const int from = up ? y : cy;
+        const int to = down ? y + cell : cy;
+        ink.fill(cx - u / 2, from, u, to - from, true);
+        for (int i = from + gap / 2; i < to; i += gap) ink.fill(cx - tie, i, 2 * tie + 1, std::max(1, u), true);
+      }
+      break;
+    }
     case Terrain::River:
     case Terrain::Road: {
       // Arms towards matching neighbours join tiles into one line.

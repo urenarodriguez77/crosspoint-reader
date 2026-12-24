@@ -18,14 +18,15 @@ namespace {
 constexpr int LEFT_PERCENT = 56;  // selectors and history; the chart gets the rest
 constexpr int16_t GAP = 8;
 constexpr int16_t CHOICE_H = 52;
+constexpr int16_t CHOICE_H_SHORT = 40;  // both rows and Save must fit
 constexpr int16_t SAVE_H = 44;
 constexpr int RECENT = 12;
 const freeink::Icon* const ENERGY_ICONS[MossMood::LEVELS] = {&icon_moss_e1_32, &icon_moss_e2_32, &icon_moss_e3_32,
                                                              &icon_moss_e4_32, &icon_moss_e5_32};
 const freeink::Icon* const MOOD_ICONS[MossMood::LEVELS] = {&icon_moss_m1_32, &icon_moss_m2_32, &icon_moss_m3_32,
                                                            &icon_moss_m4_32, &icon_moss_m5_32};
-const char* const ENERGY_WORDS[MossMood::LEVELS + 1] = {"tap one", "drained", "low", "okay", "good", "charged"};
-const char* const MOOD_WORDS[MossMood::LEVELS + 1] = {"tap one", "awful", "low", "meh", "good", "great"};
+const char* const ENERGY_WORDS[MossMood::LEVELS + 1] = {"pick one", "drained", "low", "okay", "good", "charged"};
+const char* const MOOD_WORDS[MossMood::LEVELS + 1] = {"pick one", "awful", "low", "meh", "good", "great"};
 
 // Half the ink whitened in a checker pattern: the "gray" used across Moss.
 void fade(const GfxRenderer& r, const int x, const int y, const int w, const int h) {
@@ -69,6 +70,7 @@ void MossMoodActivity::save() {
     snprintf(headerText, sizeof(headerText), "Saved. Thanks for checking in");
     energy = 0;
     mood = 0;
+    onMood = false;
     reload();
   }
   requestUpdate();
@@ -117,6 +119,19 @@ bool MossMoodActivity::handleCustomInput() {
       save();
       return true;
     }
+    int& level = onMood ? mood : energy;
+    if (key.special == S::Up || key.special == S::Down || key.special == S::Tab) {
+      onMood = !onMood;
+    } else if (key.special == S::Left || key.special == S::Right) {
+      level = std::clamp(level + (key.special == S::Right ? 1 : -1), 0, MossMood::LEVELS);
+    } else if (key.ch >= '0' && key.ch < '1' + MossMood::LEVELS) {
+      level = key.ch - '0';
+      if (key.ch != '0') onMood = true;  // two digits fill in both rows
+    } else {
+      continue;
+    }
+    showRow = true;
+    requestUpdate();
   }
   return false;
 }
@@ -139,6 +154,8 @@ void MossMoodActivity::buildScreen(UiScreen& screen) {
   const auto cellW = static_cast<int16_t>((leftW - 2 * GAP - (MossMood::LEVELS - 1) * GAP) / MossMood::LEVELS);
   const auto left = static_cast<int16_t>(body.x + GAP);
 
+  const int16_t choiceH = UITheme::shortScreen() ? CHOICE_H_SHORT : CHOICE_H;
+
   // Two rows of five icons, each under its label, then Save.
   int16_t y = body.y;
   auto choiceRow = [&](fui::Rect& label, const freeink::Icon* const* icons, const fui::ActionId action,
@@ -151,9 +168,9 @@ void MossMoodActivity::buildScreen(UiScreen& screen) {
       b.action = action;
       b.value = static_cast<int16_t>(i + 1);
       if (picked == i + 1) b.state = fui::StateSelected;
-      screen.button(b, fui::Rect{static_cast<int16_t>(left + i * (cellW + GAP)), y, cellW, CHOICE_H});
+      screen.button(b, fui::Rect{static_cast<int16_t>(left + i * (cellW + GAP)), y, cellW, choiceH});
     }
-    y = static_cast<int16_t>(y + CHOICE_H + GAP);
+    y = static_cast<int16_t>(y + choiceH + GAP);
   };
   choiceRow(energyLabel, ENERGY_ICONS, ACTION_ENERGY, energy);
   choiceRow(moodLabel, MOOD_ICONS, ACTION_MOOD, mood);
@@ -179,6 +196,10 @@ void MossMoodActivity::drawFooter() {
   UiListActivity::drawFooter();
   if (chart.empty()) return;
   char text[48];
+  if (showRow) {
+    const fui::Rect& row = onMood ? moodLabel : energyLabel;
+    renderer.fillRect(row.x, row.y + row.height - 3, row.width, 2);
+  }
   snprintf(text, sizeof(text), "Energy: %s", ENERGY_WORDS[energy]);
   renderer.drawText(UI_12_FONT_ID, energyLabel.x, energyLabel.y, text, true, EpdFontFamily::BOLD);
   snprintf(text, sizeof(text), "Mood: %s", MOOD_WORDS[mood]);

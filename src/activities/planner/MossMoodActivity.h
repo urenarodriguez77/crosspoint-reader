@@ -21,7 +21,7 @@ class MossMoodActivity final : public UiListActivity {
   void activateIndex(int) override {}
   const char* headerTitle() const override { return headerText; }
   void drawFooter() override;
-  // Keyboard: Enter saves, Esc leaves.
+  // Keyboard: arrows or 1 to 5 pick, Enter saves, Esc leaves.
   bool handleCustomInput() override;
 
   static constexpr freeink::ui::ActionId ACTION_ENERGY = ACTION_USER;
@@ -35,6 +35,8 @@ class MossMoodActivity final : public UiListActivity {
 
   int energy = 0;  // 0 = not picked
   int mood = 0;
+  bool onMood = false;   // the row the keyboard changes
+  bool showRow = false;  // only once keys are used
   std::vector<MossMood::Entry> entries;
   std::vector<MossMood::Day> days;
   std::vector<std::string> labels;

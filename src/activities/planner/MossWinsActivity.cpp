@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "MappedInputManager.h"
+#include "MossPopup.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 
@@ -132,7 +133,7 @@ void MossWinsActivity::onRowLongPress(const int index) {
 }
 
 bool MossWinsActivity::handleCustomInput() {
-  if (menu.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
+  if (MossPopup::input(menu, mappedInput, [this] { requestUpdate(); })) return true;
   bleturner::TypedKey key;
   while (bleturner::popTypedKey(key)) {
     using S = bleturner::TypedSpecial;

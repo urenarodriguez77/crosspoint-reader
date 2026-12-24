@@ -53,6 +53,17 @@ Result Store::createWorld(const std::string_view rawName, std::string& name) {
   return files.makeDir(dir) ? Result::Ok : Result::IoError;
 }
 
+Genre Store::genre(const std::string& world) {
+  const std::string path = ROOT + "/" + world + "/world.txt";
+  std::string text;
+  if (!files.read(path, 256, text) && !files.read(path + BACKUP, 256, text)) return Genre::Fantasy;
+  return text.find(genreName(Genre::SciFi)) != std::string::npos ? Genre::SciFi : Genre::Fantasy;
+}
+
+bool Store::setGenre(const std::string& world, const Genre genre) {
+  return files.write(ROOT + "/" + world + "/world.txt", std::string("Genre: ") + genreName(genre) + "\n");
+}
+
 Result Store::renameWorld(const std::string& from, const std::string_view rawName) {
   const std::string name = safeName(rawName);
   if (name.empty()) return Result::BadName;

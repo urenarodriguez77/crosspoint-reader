@@ -47,6 +47,21 @@ void HalStorage::prepareForDeepSleep() {
   SDCard.shutdown();
 }
 
+bool HalStorage::remount() {
+  StorageLock lock;
+  // begin() does nothing while a volume is mounted.
+  if (SDCard.ready() && !SDCard.detachFilesystemForRawAccess()) {
+    // A write cut short is still waiting for the old card session, and the SDK
+    // keeps the volume until it succeeds. Drop both and start afresh. The SDK's
+    // small block device object is not freed; this is rare.
+    if (auto* const device = SDCard.rawBlockDevice()) device->end();
+    auto* const manager = &SDCard;
+    manager->~SDCardManager();
+    new (manager) SDCardManager();
+  }
+  return SDCard.begin();
+}
+
 bool HalStorage::beginUsbDrive() {
 #if FREEINK_CAP_USB_MSC
   StorageLock lock;

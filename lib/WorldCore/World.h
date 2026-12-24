@@ -48,8 +48,13 @@ bool renameLinks(std::string& text, std::string_view from, std::string_view to);
 // Year from an event page's "When: 312" line; false when there is none.
 bool eventYear(std::string_view text, int& year);
 
-const char* question(Kind kind, Random& rng);
-std::string makeName(Kind kind, Random& rng);
+// What a world is like: picks the names, some questions and the first map.
+enum class Genre : uint8_t { Fantasy, SciFi };
+constexpr int GENRE_COUNT = 2;
+const char* genreName(Genre genre);  // "Fantasy"
+
+const char* question(Kind kind, Genre genre, Random& rng);
+std::string makeName(Kind kind, Genre genre, Random& rng);
 
 // --- Map ---------------------------------------------------------------------
 
@@ -59,9 +64,36 @@ struct Pin {
   std::string place;
 };
 
-enum class Terrain : uint8_t { Sea, Plains, Forest, Hills, Mountains, Desert, Swamp, River, Road };
-constexpr int TERRAIN_COUNT = 9;
+enum class Terrain : uint8_t {
+  // Land
+  Sea,
+  Plains,
+  Forest,
+  Hills,
+  Mountains,
+  Desert,
+  Swamp,
+  River,
+  Road,
+  // City
+  Homes,
+  Towers,
+  Domes,
+  Works,
+  Park,
+  Port,
+  Street,
+  Rail,
+};
+constexpr int TERRAIN_COUNT = 17;
 const char* terrainName(Terrain t);
+
+// Two sets of brushes. Both paint on the same map, so a city can stand in a wilderness.
+enum class Brushes : uint8_t { Land, City };
+constexpr int BRUSH_COUNT = 9;  // in each set
+Terrain brush(Brushes set, int index);
+const char* brushName(Brushes set, int index);
+inline Brushes brushesFor(const Genre genre) { return genre == Genre::SciFi ? Brushes::City : Brushes::Land; }
 
 struct Map {
   static constexpr int W = 40;
@@ -72,14 +104,17 @@ struct Map {
   std::vector<Pin> pins;
 
   static bool inside(int x, int y) { return x >= 0 && y >= 0 && x < W && y < H; }
-  // Fills the land from a seed. Pins stay where they are.
-  void generate(uint32_t seed);
+  // Makes a new land or city from a seed. Pins stay where they are.
+  void generate(uint32_t seed, Brushes set = Brushes::Land);
   const Pin* pinAt(int x, int y) const;
   const Pin* pinOf(std::string_view place) const;
   // Puts a place on the map, moving it if it is already there. False when the
   // tile is taken by another place or the map is full.
   bool setPin(std::string_view place, int x, int y);
   void removePin(std::string_view place);
+
+  void generateLand(uint32_t seed);
+  void generateCity(uint32_t seed);
 
   // One text row per map row, then one "@ x y Name" line per pin.
   std::string toText() const;

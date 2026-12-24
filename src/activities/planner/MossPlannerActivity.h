@@ -53,11 +53,20 @@ class MossPlannerActivity final : public UiListActivity {
     PANEL_WINS,
     PANEL_WORLDS
   };
+  static constexpr int PANEL_BUTTONS = 8;
+  struct PanelIcon {
+    const freeink::Icon& icon;
+    PanelButton which;
+    const char* key;  // with Ctrl; shown where there is no touch
+  };
+  static const PanelIcon PANEL_ICONS[PANEL_BUTTONS];
   static void panelTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
   // Task index shown in a row, or -1 for the "+ Add task" row.
   int taskAt(int row) const { return row >= 0 && row < static_cast<int>(rowTask.size()) ? rowTask[row] : -1; }
   int rowOf(int task) const;
+  int16_t keyHeight() const;
+  int16_t buttonHeight() const;
   void openWriting();
   void openBackup();
   // Opens the brain dump inbox, or with quickCapture the typing screen straight away.

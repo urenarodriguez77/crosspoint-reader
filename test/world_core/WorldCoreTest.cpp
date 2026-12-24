@@ -55,7 +55,8 @@ TEST(WorldEvents, ReadYears) {
 TEST(WorldNames, MadeNamesAreUsable) {
   Random rng(7);
   for (int i = 0; i < 2000; ++i) {
-    const auto name = world::makeName(static_cast<Kind>(i % world::KIND_COUNT), rng);
+    const auto name = world::makeName(static_cast<Kind>(i % world::KIND_COUNT),
+                                      static_cast<world::Genre>(i / world::KIND_COUNT % 2), rng);
     ASSERT_FALSE(name.empty());
     ASSERT_EQ(name, world::safeName(name));
   }
@@ -76,6 +77,39 @@ TEST(WorldMap, EverySeedMakesLandAndSea) {
     withRiver += count[static_cast<int>(Terrain::River)] > 0;
   }
   EXPECT_GT(withRiver, 200);
+}
+
+TEST(WorldMap, EverySeedMakesACity) {
+  for (uint32_t seed = 1; seed <= 300; ++seed) {
+    Map map;
+    map.generate(seed, world::Brushes::City);
+    int count[world::TERRAIN_COUNT] = {};
+    for (const auto& row : map.tiles) {
+      for (const Terrain t : row) ++count[static_cast<int>(t)];
+    }
+    for (const Terrain t : {Terrain::Sea, Terrain::Homes, Terrain::Towers, Terrain::Street, Terrain::Rail}) {
+      ASSERT_GT(count[static_cast<int>(t)], 5) << seed << " " << world::terrainName(t);
+    }
+    Map copy;
+    ASSERT_TRUE(copy.fromText(map.toText()));
+    ASSERT_EQ(copy.toText(), map.toText());
+  }
+}
+
+TEST(WorldMap, EveryTerrainHasABrushAndItsOwnCode) {
+  bool painted[world::TERRAIN_COUNT] = {};
+  for (int i = 0; i < world::BRUSH_COUNT; ++i) {
+    painted[static_cast<int>(world::brush(world::Brushes::Land, i))] = true;
+    painted[static_cast<int>(world::brush(world::Brushes::City, i))] = true;
+  }
+  Map map;
+  for (int i = 0; i < world::TERRAIN_COUNT; ++i) {
+    EXPECT_TRUE(painted[i]) << i;
+    map.tiles[0][i] = static_cast<Terrain>(i);
+  }
+  Map copy;
+  ASSERT_TRUE(copy.fromText(map.toText()));
+  for (int i = 0; i < world::TERRAIN_COUNT; ++i) EXPECT_EQ(copy.tiles[0][i], map.tiles[0][i]);
 }
 
 TEST(WorldMap, TextRoundTrip) {
@@ -128,6 +162,16 @@ TEST_F(WorldStoreTest, WorldsAreListedAndUnique) {
   EXPECT_EQ(store.renameWorld("ash", "Ashfall"), Result::Ok);
   EXPECT_EQ(store.trashWorld("Ashfall"), Result::Ok);
   EXPECT_EQ(store.worlds(), std::vector<std::string>{"Hollowmere"});
+}
+
+TEST_F(WorldStoreTest, GenreIsKept) {
+  std::string name;
+  ASSERT_EQ(store.createWorld("Orbit", name), Result::Ok);
+  EXPECT_EQ(store.genre(name), world::Genre::Fantasy);
+  EXPECT_TRUE(store.setGenre(name, world::Genre::SciFi));
+  EXPECT_EQ(store.genre(name), world::Genre::SciFi);
+  EXPECT_TRUE(store.setGenre(name, world::Genre::Fantasy));
+  EXPECT_EQ(store.genre(name), world::Genre::Fantasy);
 }
 
 TEST_F(WorldStoreTest, NamesAreUniqueAcrossKinds) {

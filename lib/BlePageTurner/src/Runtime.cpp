@@ -526,7 +526,7 @@ bool tick(const Scene& s) {
     // The remote links here too, so the book finds it up.
     if (home && !attemptInFlight.load(std::memory_order_acquire) && port::running()) {
       armReconnectOnce();
-      port::poll();
+      if (!(s.keyboard && port::connected())) port::poll();
       // A typing screen takes the keys itself (popTypedKey).
       if (!typing) drainRemote();
     }

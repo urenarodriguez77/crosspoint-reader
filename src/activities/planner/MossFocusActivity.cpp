@@ -43,7 +43,7 @@ void MossFocusActivity::loadStats() {
 }
 
 void MossFocusActivity::rebuildRows() {
-  taskLabel = task.empty() ? "Focus on: (tap to name a task)" : "Focus on: " + task;
+  taskLabel = task.empty() ? "Focus on: (name a task)" : "Focus on: " + task;
   rowItems.clear();
   rowItems.reserve(ROW_OTHER + 1);
   fui::ListItem taskRow;

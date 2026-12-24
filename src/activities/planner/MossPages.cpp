@@ -77,9 +77,23 @@ std::string MossPages::nextPath() {
   return path;
 }
 
-bool MossPages::load(const std::string& path, std::string& text) {
+std::string MossPages::freePath(const std::string& path) {
+  if (path.starts_with(std::string(DIR) + "/")) return nextPath();
+  const std::string stem = path.substr(0, path.rfind('.'));
+  for (int n = 2; n <= static_cast<int>(MAX_PAGES); ++n) {
+    std::string free = stem + " (" + std::to_string(n) + ").md";
+    if (!Storage.exists(free.c_str())) return free;
+  }
+  return "";
+}
+
+bool MossPages::load(const std::string& path, std::string& text, bool& isNew) {
   text.clear();
-  if (!Storage.exists(path.c_str())) return true;  // new page
+  // Power lost in the middle of a save can leave only the backup.
+  const std::string backup = path + ".bak";
+  if (!Storage.exists(path.c_str()) && Storage.exists(backup.c_str())) Storage.rename(backup.c_str(), path.c_str());
+  isNew = !Storage.exists(path.c_str());
+  if (isNew) return true;
   if (Storage.readFileToString("MOSS", path, MAX_BYTES, text)) return true;
   // readFileToString refuses empty files; those are fine to open.
   HalFile file;

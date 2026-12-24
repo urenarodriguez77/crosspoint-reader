@@ -10,6 +10,7 @@
 #include "MappedInputManager.h"
 #include "MossDumpActivity.h"
 #include "MossInbox.h"
+#include "MossPopup.h"
 #include "MossTaskStore.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
@@ -144,7 +145,7 @@ void MossInboxActivity::activateIndex(const int index) {
 }
 
 bool MossInboxActivity::handleCustomInput() {
-  if (menu.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
+  if (MossPopup::input(menu, mappedInput, [this] { requestUpdate(); })) return true;
   bleturner::TypedKey key;
   while (bleturner::popTypedKey(key)) {
     using S = bleturner::TypedSpecial;

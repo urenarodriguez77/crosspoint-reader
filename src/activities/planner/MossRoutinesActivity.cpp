@@ -9,6 +9,7 @@
 #include <cstdio>
 
 #include "MappedInputManager.h"
+#include "MossPopup.h"
 #include "MossWins.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
@@ -74,9 +75,10 @@ void MossRoutinesActivity::rebuildRows() {
     }
     fui::ListItem add;
     add.label = "+ New routine";
-    add.subtitle = !message.empty() ? message.c_str()
-                   : noClock        ? "Clock not set: checks will not reset by day. Sync once to set it."
-                                    : "Hold a routine to rename or delete it";
+    add.subtitle = !message.empty()         ? message.c_str()
+                   : noClock                ? "Clock not set: checks will not reset by day. Sync once to set it."
+                   : mappedInput.hasTouch() ? "Hold a routine to rename or delete it"
+                                            : "Right arrow: rename or delete";
     rowItems.push_back(add);
     snprintf(headerText, sizeof(headerText), "Routines");
   } else {
@@ -90,7 +92,9 @@ void MossRoutinesActivity::rebuildRows() {
     }
     fui::ListItem add;
     add.label = "+ Add step";
-    add.subtitle = !message.empty() ? message.c_str() : "Hold a step to edit, move or delete it";
+    add.subtitle = !message.empty()         ? message.c_str()
+                   : mappedInput.hasTouch() ? "Hold a step to edit, move or delete it"
+                                            : "Right arrow: edit, move or delete";
     rowItems.push_back(add);
     fui::ListItem clear;
     clear.label = "Uncheck all";
@@ -293,7 +297,7 @@ void MossRoutinesActivity::activateIndex(const int index) {
 }
 
 bool MossRoutinesActivity::handleCustomInput() {
-  if (menu.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
+  if (MossPopup::input(menu, mappedInput, [this] { requestUpdate(); })) return true;
   bleturner::TypedKey key;
   while (bleturner::popTypedKey(key)) {
     using S = bleturner::TypedSpecial;
@@ -315,6 +319,9 @@ bool MossRoutinesActivity::handleCustomInput() {
       moveSelectionTo((nav.selected + count - 1) % count);
     } else if (key.special == S::Down) {
       moveSelectionTo((nav.selected + 1) % count);
+    } else if (key.special == S::Right) {
+      openMenu(nav.selected);
+      return true;
     }
   }
   return false;

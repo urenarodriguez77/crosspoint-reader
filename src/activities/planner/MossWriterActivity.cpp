@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <BlePageTurner.h>
 #include <GfxRenderer.h>
+#include <HalStorage.h>
 #include <Logging.h>
 
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include "MappedInputManager.h"
 #include "MossMarkdown.h"
 #include "MossPages.h"
+#include "MossPopup.h"
 #include "MossText.h"
 #include "activities/RenderLock.h"
 #include "fontIds.h"
@@ -52,7 +54,7 @@ MossWriterActivity::MossWriterActivity(GfxRenderer& renderer, MappedInputManager
 
 void MossWriterActivity::onEnter() {
   Activity::onEnter();
-  loadFailed = !MossPages::load(path, text);
+  loadFailed = !MossPages::load(path, text, isNew);
   cursor = text.size();
   wordCount = countWords(text);
   rendersSinceClean = CLEAN_EVERY;  // first paint is a clean one
@@ -60,21 +62,53 @@ void MossWriterActivity::onEnter() {
 }
 
 void MossWriterActivity::onExit() {
-  saveNow();
+  if (!saveNow()) LOG_ERR("MOSS", "Left with unsaved text: %s", path.c_str());
+  unsavedMenu.dismiss();
   Activity::onExit();
 }
 
-void MossWriterActivity::saveNow() {
-  if (!dirty || loadFailed) return;
-  if (MossPages::save(path, text)) dirty = false;
+bool MossWriterActivity::saveNow() {
+  if (!dirty || loadFailed) return true;
+  // The card may be back after it was taken out; it only works once restarted.
+  if (saveFailed) Storage.remount();
+  // With no card in, an old page looks like a new one. Never write over it.
+  if (isNew && Storage.exists(path.c_str())) path = MossPages::freePath(path);
+  saveFailed = path.empty() || !MossPages::save(path, text);
+  dirty = saveFailed;
+  if (!saveFailed) isNew = false;
+  return !dirty;
 }
 
 void MossWriterActivity::leave() {
-  saveNow();
-  finish();
+  if (saveNow()) {
+    finish();
+  } else {
+    askUnsaved();
+  }
+}
+
+bool MossWriterActivity::handleHomeGesture() {
+  if (saveNow()) return false;
+  askUnsaved();
+  return true;
+}
+
+void MossWriterActivity::askUnsaved() {
+  const char* options[] = {"Try again", "Keep writing", "Lose the changes"};
+  unsavedMenu.showMessage("This page could not be saved", "Is the SD card in? Your text is still here.", options, 3, 0,
+                          [this](const int choice) {
+                            if (choice == 0) leave();
+                            if (choice == 2) {
+                              dirty = false;
+                              saveFailed = false;
+                              finish();
+                            }
+                          });
+  requestUpdate();
 }
 
 void MossWriterActivity::loop() {
+  if (MossPopup::input(unsavedMenu, mappedInput, [this] { requestUpdate(); })) return;
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     leave();
     return;
@@ -97,31 +131,31 @@ void MossWriterActivity::loop() {
       if (room) {
         text.insert(cursor, 1, key.ch);
         ++cursor;
-        edited = true;
+        dirty = edited = true;
       }
     } else if (key.special == S::Enter) {
       if (room) {
         text.insert(cursor, 1, '\n');
         ++cursor;
-        dirty = true;
+        dirty = true;  // before saving
         lock.unlock();
-        saveNow();  // a paragraph is a natural save point
+        if (!saveFailed) saveNow();  // a paragraph is a natural save point
         edited = true;
       }
     } else if (key.special == S::Tab) {
       if (room) {
         text.insert(cursor, "    ");
         cursor += 4;
-        edited = true;
+        dirty = edited = true;
       }
     } else if (key.special == S::Backspace && cursor > 0) {
       const size_t from = MossText::prevChar(text, cursor);
       text.erase(from, cursor - from);
       cursor = from;
-      edited = true;
+      dirty = edited = true;
     } else if (key.special == S::Delete && cursor < text.size()) {
       text.erase(cursor, MossText::nextChar(text, cursor) - cursor);
-      edited = true;
+      dirty = edited = true;
     } else if (key.special == S::Left) {
       cursor = MossText::prevChar(text, cursor);
       moved = true;
@@ -153,12 +187,14 @@ void MossWriterActivity::loop() {
     moved = true;
   }
   if (edited) {
-    dirty = true;
     lastEditMs = millis();
     wordCount = countWords(text);
   }
   if (edited || moved) requestUpdate();
-  if (dirty && millis() - lastEditMs >= AUTOSAVE_MS) saveNow();
+  if (dirty && millis() - lastEditMs >= AUTOSAVE_MS && !saveNow()) {
+    lastEditMs = millis();  // wait before the next try
+    requestUpdate();        // the footer says so
+  }
 }
 
 namespace {
@@ -370,6 +406,7 @@ void MossWriterActivity::drawLine(const Line& line, const int x, const int y, co
 }
 
 void MossWriterActivity::render(RenderLock&&) {
+  if (unsavedMenu.processRender(renderer, mappedInput)) return;
   const int width = renderer.getScreenWidth();
   const int height = renderer.getScreenHeight();
   const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
@@ -419,6 +456,8 @@ void MossWriterActivity::render(RenderLock&&) {
   char footer[64];
   if (loadFailed) {
     snprintf(footer, sizeof(footer), "Could not open this page");
+  } else if (dirty && saveFailed) {
+    snprintf(footer, sizeof(footer), "%d words  -  NOT SAVED, check the SD card", wordCount);
   } else {
     snprintf(footer, sizeof(footer), "%d words%s", wordCount, dirty ? "" : "  -  saved");
   }

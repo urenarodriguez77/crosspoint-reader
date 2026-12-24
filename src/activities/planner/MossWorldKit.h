@@ -3,13 +3,9 @@
 #include <HalStorage.h>
 #include <WorldStore.h>
 
-#include <functional>
-
 #include "components/UiAppHost.h"
 
 class GfxRenderer;
-class MappedInputManager;
-class OptionPopup;
 
 // Glue between the shared world core (lib/WorldCore) and this firmware.
 
@@ -41,7 +37,4 @@ world::Store& store();
 world::Random& random();
 // List area under the header and above the button hints.
 void setListMargins(const GfxRenderer& renderer, UiAppHost::UiScreen& screen);
-// OptionPopup takes touch and buttons; this adds the Bluetooth keyboard's arrows,
-// Enter and Esc. True while the popup owns the input.
-bool popupInput(OptionPopup& popup, MappedInputManager& input, const std::function<void()>& requestUpdate);
 }  // namespace MossWorldKit

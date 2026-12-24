@@ -591,6 +591,14 @@ static bool holdSleepWhileUsbPowered() {
 
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
+  activityManager.prepareForSleep();
+  if (activityManager.hasUnsavedText()) {
+    // Its page says so. Leaving it offers to try again or to give the text up.
+    mappedInputManager.consumePowerGesture();
+    activityManager.requestUpdate();
+    return;
+  }
+
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 

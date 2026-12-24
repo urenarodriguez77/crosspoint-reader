@@ -32,6 +32,8 @@ class Activity {
   virtual void onExit();
   // Last chance to queue activity-owned state before sleep events are drained.
   virtual void prepareForSleep() {}
+  // Text that could not be saved. The device stays awake, because sleep would lose it.
+  virtual bool hasUnsavedText() const { return false; }
   virtual void loop() {}
 
   virtual void render(RenderLock&&) {}
