@@ -32,6 +32,8 @@ struct KeyPress {
   uint8_t keycode = 0;
   uint8_t mods = 0;
   bool pressed = true;
+  char ch = 0;          // printable ASCII from the SDK decode, 0 for a special key
+  uint8_t special = 0;  // freeink::SpecialKey, same order as TypedSpecial
 };
 
 bool compiledIn();

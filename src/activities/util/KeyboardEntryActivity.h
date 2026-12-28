@@ -32,6 +32,7 @@ class KeyboardEntryActivity : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   bool preventAutoSleep() override { return true; }
+  bool takesBluetoothTyping() const override { return true; }
 
  private:
   std::string title;
@@ -102,6 +103,14 @@ class KeyboardEntryActivity : public Activity {
 
   int delPressCount = 0;
   bool hintVisible = false;
+  // A linked Bluetooth keyboard replaces the on-screen one; render() records
+  // what it drew so loop() can redraw when the link comes or goes.
+  bool keyboardHidden() const;
+  std::atomic<bool> drewHidden{false};
+  // Top of the text field. On short (landscape) screens the field moves up
+  // under a small title so the on-screen keyboard cannot cover it.
+  int inputTop() const;
+  bool compactLayout() const;
   unsigned long hintShowTime = 0;
 
   void onComplete(std::string text);
@@ -131,6 +140,8 @@ class KeyboardEntryActivity : public Activity {
   bool activateValue(int16_t value, bool longPress);
   bool clearAllOrAltOnSelected();
 
+  // Applies keys from a linked Bluetooth keyboard. Returns true when the activity finished.
+  bool handleBluetoothTyping();
   void insertUtf8(const char* out);
   bool backspaceUtf8();
   static size_t utf8Prev(const std::string& s, size_t pos);

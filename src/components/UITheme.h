@@ -44,6 +44,8 @@ class UITheme {
   static bool supportsCoverGrid();
   static bool hasCoverGridHome();
   static void drawCoverGridHome(CoverGridHomeUi& home);
+  // A wide screen too low for the usual header and rows (Terminal 002: 792 x 272).
+  static bool shortScreen();
   void reload();
   void setTheme(CrossPointSettings::UI_THEME type);
   static std::string getCoverThumbPath(std::string coverBmpPath, int coverHeight);

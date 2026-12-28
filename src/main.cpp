@@ -591,6 +591,14 @@ static bool holdSleepWhileUsbPowered() {
 
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
+  activityManager.prepareForSleep();
+  if (activityManager.hasUnsavedText()) {
+    // Its page says so. Leaving it offers to try again or to give the text up.
+    mappedInputManager.consumePowerGesture();
+    activityManager.requestUpdate();
+    return;
+  }
+
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
@@ -1015,11 +1023,13 @@ void loop() {
   // Home counts only for builds whose radio may start there (the S3 profile, RadioPolicy.h).
   const bool homeShown = activityManager.isForegroundHomeShown();
   const bool remoteContext = activityManager.isRemoteReaderContext();
+  const bool textEntry = activityManager.isForegroundTextEntry();
   scene.where = remoteContext ? bleturner::Where::Reader
                 : homeShown   ? bleturner::Where::Home
+                : textEntry   ? bleturner::Where::TextEntry
                               : bleturner::Where::Elsewhere;
   scene.visit = activityManager.visit();
-  scene.pageShown = homeShown || remoteContext;
+  scene.pageShown = homeShown || remoteContext || textEntry;
   scene.storageBusy = activityManager.requiresExclusiveStorageLoop();
   scene.wifiOn = WiFi.getMode() != WIFI_MODE_NULL;
   bool remoteActed = bleturner::tick(scene);

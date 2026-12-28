@@ -32,6 +32,8 @@ class Activity {
   virtual void onExit();
   // Last chance to queue activity-owned state before sleep events are drained.
   virtual void prepareForSleep() {}
+  // Text that could not be saved. The device stays awake, because sleep would lose it.
+  virtual bool hasUnsavedText() const { return false; }
   virtual void loop() {}
 
   virtual void render(RenderLock&&) {}
@@ -50,6 +52,10 @@ class Activity {
   virtual bool requiresExclusiveStorageLoop() const { return false; }
   virtual bool isReaderActivity() const { return false; }
   virtual bool acceptsRemoteInput() const { return false; }
+  // Takes typed keys from a linked Bluetooth keyboard (bleturner::popTypedKey).
+  virtual bool takesBluetoothTyping() const { return false; }
+  // True while a finger is drawing, so the stroke does not also open the light panel.
+  virtual bool ownsTouchStroke() const { return false; }
   // Returns true when the activity schedules its own forced refresh.
   virtual bool handleForcedRefresh() { return false; }
   virtual bool isHomeActivity() const { return false; }

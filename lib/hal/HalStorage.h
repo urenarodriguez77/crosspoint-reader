@@ -51,6 +51,9 @@ class HalStorage {
   // Write a string to `path` on the SD card. Overwrites existing file.
   // Returns true on success.
   bool writeFile(const char* path, const String& content);
+  // Mounts the card again, after it was taken out and put back. Files left open
+  // on it must not be used afterwards.
+  bool remount();
   // Ensure a directory exists, creating it if necessary. Returns true on success.
   bool ensureDirectoryExists(const char* path);
 

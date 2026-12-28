@@ -27,6 +27,7 @@
 #include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
+#include "planner/MossPlannerActivity.h"
 #include "plugins/PluginCatalogActivity.h"
 #include "reader/ReaderActivity.h"
 #include "reader/RemoteTurnGate.h"
@@ -151,7 +152,7 @@ void ActivityManager::loop() {
       // The header back button shares this band; its taps stay Back.
       statusBarTap = mappedInput.wasScreenTapped(tx, ty) && ty < 44 && !HeaderBackTapTarget::contains(tx, ty);
     }
-    if (mappedInput.hasTouch() && currentActivity->name != "FrontlightPanel" &&
+    if (mappedInput.hasTouch() && currentActivity->name != "FrontlightPanel" && !currentActivity->ownsTouchStroke() &&
         (statusBarTap || mappedInput.wasLightPanelGesture())) {
       haptic_feedback::touchAction();
       pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
@@ -165,8 +166,13 @@ void ActivityManager::loop() {
   while (pendingAction != PendingAction::None) {
     // The page turner's radio gives its heap back before the next screen allocates. Its teardown
     // can span loop passes and runs outside the render lock.
-    if (pendingAction != PendingAction::ReplaceForSleep &&
-        !bleturner::beforeScreenChange(0, pendingActivity && pendingActivity->isReaderActivity())) {
+    // A typing screen keeps the radio like a book does, so a linked keyboard stays linked.
+    const Activity* next = pendingActivity ? pendingActivity.get()
+                           : pendingAction == PendingAction::Pop && !stackActivities.empty()
+                               ? stackActivities.back().get()
+                               : nullptr;
+    const bool nextKeepsRadio = next && (next->isReaderActivity() || next->takesBluetoothTyping());
+    if (pendingAction != PendingAction::ReplaceForSleep && !bleturner::beforeScreenChange(0, nextKeepsRadio)) {
       return;
     }
     if (pendingAction == PendingAction::Pop) {
@@ -324,6 +330,15 @@ void ActivityManager::goToLibrary() {
   replaceActivity(std::move(activity));
 }
 
+void ActivityManager::goToPlanner() {
+  auto activity = makeUniqueNoThrow<MossPlannerActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: planner activity");
+    return;
+  }
+  replaceActivity(std::move(activity));
+}
+
 void ActivityManager::goToBrowser() {
   const auto& servers = OPDS_STORE.getServers();
   // Skip the server picker when there's only one server configured
@@ -375,7 +390,9 @@ void ActivityManager::goToFullScreenMessage(std::string message, EpdFontFamily::
 void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefresh) {
   if (initialMenuItem == HomeMenuItem::NONE && currentActivity) {
     const auto& activityName = currentActivity->name;
-    if (activityName == "FileBrowser") {
+    if (activityName == "MossPlanner") {
+      initialMenuItem = HomeMenuItem::PLANNER;
+    } else if (activityName == "FileBrowser") {
       initialMenuItem = HomeMenuItem::FILE_BROWSER;
     } else if (activityName == "Library") {
       initialMenuItem = HomeMenuItem::LIBRARY;
@@ -417,7 +434,15 @@ void ActivityManager::popActivity() {
   pendingAction = PendingAction::Pop;
 }
 
-bool ActivityManager::preventAutoSleep() const { return currentActivity && currentActivity->preventAutoSleep(); }
+bool ActivityManager::preventAutoSleep() const {
+  return hasUnsavedText() || (currentActivity && currentActivity->preventAutoSleep());
+}
+
+bool ActivityManager::hasUnsavedText() const {
+  if (currentActivity && currentActivity->hasUnsavedText()) return true;
+  return std::any_of(stackActivities.begin(), stackActivities.end(),
+                     [](const auto& activity) { return activity->hasUnsavedText(); });
+}
 
 bool ActivityManager::requiresExclusiveStorageLoop() const {
   return currentActivity && currentActivity->requiresExclusiveStorageLoop();
@@ -445,6 +470,10 @@ bool ActivityManager::remoteClick(const RemoteButton button) {
 bool ActivityManager::isForegroundHomeShown() const {
   return pendingAction == PendingAction::None && currentActivity && currentActivity->name == "Home" &&
          paintedVisit.load(std::memory_order_acquire) == screenVisit;
+}
+
+bool ActivityManager::isForegroundTextEntry() const {
+  return pendingAction == PendingAction::None && currentActivity && currentActivity->takesBluetoothTyping();
 }
 
 bool ActivityManager::remoteShortcut(const bool readerMenu) {
