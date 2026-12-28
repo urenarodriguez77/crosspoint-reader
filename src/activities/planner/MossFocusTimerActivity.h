@@ -3,11 +3,12 @@
 #include <string>
 
 #include "MossFocusLog.h"
+#include "MossSlab.h"
 #include "activities/Activity.h"
 
 // A running focus block: big minutes-left digits that change once a minute,
 // the task, and a progress bar. Stopping early asks twice and still counts
-// the minutes done. The device stays awake until the block ends.
+// the minutes done. Touch boards get the Slab look. The device stays awake until the block ends.
 class MossFocusTimerActivity final : public Activity {
  public:
   MossFocusTimerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string task, int minutes);
@@ -23,10 +24,14 @@ class MossFocusTimerActivity final : public Activity {
   enum class State { Running, Done };
 
   int focusedMinutes() const;
+  int minutesLeft() const;  // rounded up
   // Ends the block, writes it to the log, and shows the XP screen.
   void endBlock(bool finished);
   // First stop press asks; a second one within a few seconds stops.
   void askToStop();
+#if FREEINK_CAP_TOUCH
+  void renderSlab();
+#endif
 
   std::string task;
   int planned;

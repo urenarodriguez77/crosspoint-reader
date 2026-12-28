@@ -64,6 +64,30 @@ ruby -rdigest -e 'puts [
 ].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
 ))"
 
+echo "#define SLAB_17_FONT_ID ($(
+ruby -rdigest -e 'puts [
+  "./slab_17_regular.h",
+].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
+))"
+
+echo "#define SLAB_23_FONT_ID ($(
+ruby -rdigest -e 'puts [
+  "./slab_23_regular.h",
+].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
+))"
+
+echo "#define SLAB_44_FONT_ID ($(
+ruby -rdigest -e 'puts [
+  "./slab_44_regular.h",
+].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
+))"
+
+echo "#define SLAB_MONO_FONT_ID ($(
+ruby -rdigest -e 'puts [
+  "./slab_mono_9_bold.h",
+].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
+))"
+
 FONT_ID_NAMES=(
   NOTOSANS_12_FONT_ID
   NOTOSANS_14_FONT_ID
@@ -72,6 +96,10 @@ FONT_ID_NAMES=(
   UI_10_FONT_ID
   UI_12_FONT_ID
   SMALL_FONT_ID
+  SLAB_17_FONT_ID
+  SLAB_23_FONT_ID
+  SLAB_44_FONT_ID
+  SLAB_MONO_FONT_ID
 )
 
 echo ""

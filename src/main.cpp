@@ -136,6 +136,14 @@ EpdFont ui12RegularFont(&ubuntu_12_regular);
 EpdFont ui12BoldFont(&ubuntu_12_bold);
 EpdFontFamily ui12FontFamily(12, &ui12RegularFont, &ui12BoldFont);
 
+#if FREEINK_CAP_TOUCH
+// The Slab look of the Moss planner.
+EpdFont slab17Font(&slab_17_regular);
+EpdFont slab23Font(&slab_23_regular);
+EpdFont slab44Font(&slab_44_regular);
+EpdFont slabMonoFont(&slab_mono_9_bold);
+#endif
+
 // Definitions for SilentRestart.h. RTC_NOINIT survives ESP.restart() but not power loss.
 RTC_NOINIT_ATTR uint32_t silentRebootMagic;
 RTC_NOINIT_ATTR uint32_t silentRebootTarget;
@@ -698,6 +706,12 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
+#if FREEINK_CAP_TOUCH
+  renderer.insertFont(SLAB_17_FONT_ID, EpdFontFamily(17, &slab17Font));
+  renderer.insertFont(SLAB_23_FONT_ID, EpdFontFamily(23, &slab23Font));
+  renderer.insertFont(SLAB_44_FONT_ID, EpdFontFamily(44, &slab44Font));
+  renderer.insertFont(SLAB_MONO_FONT_ID, EpdFontFamily(9, &slabMonoFont));
+#endif
 
   sdFontSystem.begin(renderer, smallFontFamily, ui10FontFamily, ui12FontFamily);
 

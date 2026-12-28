@@ -16,13 +16,22 @@ default Lyra or Classic theme; not shown with the Cover Grid theme yet).
 | Delete a task | Swipe the task sideways, tap Delete | Right arrow on a keyboard |
 | Leave | — | Back |
 
-The header shows progress, for example `Today  2/5 done`.
+The header shows progress: `1 OF 5` on the X4 Pro, `Today  2/5 done` on the
+Terminal 002.
 
 ## Step 4: Today and Top 3
 
-Moss opens on **Today**, held sideways. The left side is your list: up to
-three **Top 3** tasks pinned at the top (numbered 1 to 3), then **Later**,
-then **+ Add task**. The right side has a panel of icons, explained below.
+Moss opens on **Today**, held sideways. On the X4 Pro it uses the Slab look:
+
+- The black slab on the left shows **Now**, your first open task (Top 3 first).
+  Tap **Done** to check it off, and the next open task takes its place. Hold the
+  slab for the task menu; a plain tap or a swipe on it does nothing.
+- The right side lists the other tasks: up to three **Top 3** tasks (numbered 1
+  to 3), a thick line, then the rest and **+ Add task**. Below it are the icons,
+  then one row of boxes for XP to the next level and one for today's routines.
+
+The Terminal 002 keeps the plain look: the whole list on the left and a panel of
+icons and numbers on the right.
 
 | Do this | What happens |
 | --- | --- |
@@ -36,7 +45,9 @@ then **+ Add task**. The right side has a panel of icons, explained below.
 When the Top 3 is full, "Add to Top 3" replaces task 3. In `tasks.txt` a
 Top 3 task ends with ` #top1`, ` #top2` or ` #top3`.
 
-### Today side panel (icons)
+### Today icons
+
+The "Number shown" columns are for the plain look.
 
 | Icon | Button | Icon | Number shown |
 | --- | --- | --- | --- |
@@ -128,7 +139,8 @@ Tap **Focus** on the Today screen (or press **Ctrl+F**). The task you had
 selected is filled in; tap **Focus on** to change it. Then pick 15, 25, 45 or
 60 minutes, or **Other time** (1 to 180).
 
-- The screen shows the minutes left in big numbers and a progress bar. It
+- The screen shows the minutes left in big numbers, and one box for each minute
+  that fills when it is done (a progress bar on the Terminal 002). It
   updates once a minute, and the device stays awake until the block ends.
 - To stop early, press Back or tap the screen twice. The minutes you did still
   count.

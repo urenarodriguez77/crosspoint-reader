@@ -4,7 +4,8 @@ Moss as the whole firmware of the Terminal 002 writer deck: an Elecrow
 CrowPanel 5.79" (ESP32-S3, 792 x 272), a Bluetooth keyboard such as a Corne, a
 side wheel and a MAX17048 battery gauge. It is the same Moss as on the X4: the
 same screens, compiled from the same files, and the same `/moss` folder, so a
-card can move between the two. The reader itself is not included.
+card can move between the two. The X4 Pro draws Today and the focus timer in its
+own bold look; the deck keeps the plain one. The reader itself is not included.
 
 ```
 src/activities/planner/   the Moss screens      <- shared with the X4

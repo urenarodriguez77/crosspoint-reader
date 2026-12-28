@@ -87,6 +87,19 @@ python fontconvert.py ubuntu_8_regular 8 \
   --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" \
   --glyph-x-nudge 0x31,16 --force-autohint > ../builtinFonts/ubuntu_8_regular.h
 
+# Slab faces for the Moss planner on touch boards. The 44 pt face keeps Latin
+# text only and the mono face ASCII only, to save flash. MossSlab.cpp picks a
+# smaller face or the UI font for text they do not cover.
+LEAGUE_GOTHIC="../builtinFonts/source/LeagueGothic/LeagueGothic-Regular.ttf"
+for size in 17 23; do
+  python fontconvert.py slab_${size}_regular $size $LEAGUE_GOTHIC --force-autohint > ../builtinFonts/slab_${size}_regular.h
+done
+python fontconvert.py slab_44_regular 44 $LEAGUE_GOTHIC --force-autohint \
+  --only-intervals 0x0020,0x017F --only-intervals 0x2010,0x203A --only-intervals 0x20AC,0x20AC \
+  > ../builtinFonts/slab_44_regular.h
+python fontconvert.py slab_mono_9_bold 9 ../builtinFonts/source/IBMPlexMono/IBMPlexMono-Bold.woff --force-autohint \
+  --only-intervals 0x0020,0x007E > ../builtinFonts/slab_mono_9_bold.h
+
 echo ""
 echo "Running compression verification..."
 python verify_compression.py ../builtinFonts/

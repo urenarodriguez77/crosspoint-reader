@@ -8,6 +8,10 @@
 #define UI_10_FONT_ID (1322569422)
 #define UI_12_FONT_ID (1831230762)
 #define SMALL_FONT_ID (-1769521860)
+#define SLAB_17_FONT_ID (1510965193)
+#define SLAB_23_FONT_ID (656411488)
+#define SLAB_44_FONT_ID (1149039636)
+#define SLAB_MONO_FONT_ID (-1583047715)
 
 // Font ID 0 is reserved as the "not found" sentinel.
 // Guard against any hash accidentally producing 0.
@@ -18,3 +22,7 @@ static_assert(NOTOSANS_18_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(UI_10_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(UI_12_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(SMALL_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(SLAB_17_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(SLAB_23_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(SLAB_44_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(SLAB_MONO_FONT_ID != 0, "Font ID collision with sentinel");

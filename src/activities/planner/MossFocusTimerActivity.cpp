@@ -80,6 +80,12 @@ int MossFocusTimerActivity::focusedMinutes() const {
   return std::min(planned, static_cast<int>((millis() - startMs) / MINUTE_MS));
 }
 
+int MossFocusTimerActivity::minutesLeft() const {
+  const unsigned long elapsed = millis() - startMs;
+  const unsigned long total = static_cast<unsigned long>(planned) * MINUTE_MS;
+  return elapsed >= total ? 0 : static_cast<int>((total - elapsed + MINUTE_MS - 1) / MINUTE_MS);
+}
+
 void MossFocusTimerActivity::endBlock(const bool done) {
   state = State::Done;
   finished = done;
@@ -139,14 +145,48 @@ void MossFocusTimerActivity::loop() {
   }
   if (stopAskedMs != 0 && millis() - stopAskedMs >= STOP_CONFIRM_MS) {
     stopAskedMs = 0;  // the question times out
+    fastRenders = 0;  // its black box needs a clean refresh
     requestUpdate();
   }
-  const unsigned long leftMs = static_cast<unsigned long>(planned) * MINUTE_MS - (millis() - startMs);
-  const int left = static_cast<int>((leftMs + MINUTE_MS - 1) / MINUTE_MS);
-  if (left != shownLeft) requestUpdate();
+  if (minutesLeft() != shownLeft) requestUpdate();
 }
 
+#if FREEINK_CAP_TOUCH
+void MossFocusTimerActivity::renderSlab() {
+  renderer.clearScreen();
+  MossSlab::drawBar(renderer, "FOCUS", state == State::Running && stopAskedMs == 0 ? "TAP TO STOP" : "");
+  if (state == State::Running) {
+    shownLeft = minutesLeft();
+    MossSlab::drawFocus(renderer, {task.empty() ? "Just focus" : task.c_str(), shownLeft, planned, stopAskedMs != 0});
+    // Fast refresh once a minute. A clean one first, for the new black slab, and every ten after.
+    renderer.displayBuffer(fastRenders++ % 10 == 0 ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+    return;
+  }
+
+  char detail[64];
+  if (saveFailed) {
+    snprintf(detail, sizeof(detail), "Could not save to the focus log.");
+  } else if (earned == 0) {
+    snprintf(detail, sizeof(detail), "Under a minute, so no XP.");
+  } else if (finished) {
+    snprintf(detail, sizeof(detail), "%d for the minutes, %d for finishing.", minutesDone, MossFocusLog::FINISH_BONUS);
+  } else {
+    snprintf(detail, sizeof(detail), "Your minutes still count.");
+  }
+  MossSlab::drawFocusDone(
+      renderer,
+      {finished ? "Block done" : "Stopped", detail, earned, {stats.level, stats.xpInLevel, stats.xpForLevel, 0, 0}});
+  renderer.displayBuffer(HalDisplay::HALF_REFRESH);
+}
+#endif
+
 void MossFocusTimerActivity::render(RenderLock&&) {
+#if FREEINK_CAP_TOUCH
+  if (MossSlab::active(renderer, mappedInput.hasTouch())) {
+    renderSlab();
+    return;
+  }
+#endif
   const int width = renderer.getScreenWidth();
   const int height = renderer.getScreenHeight();
   const int textH = renderer.getLineHeight(NOTOSANS_16_FONT_ID);
@@ -162,8 +202,7 @@ void MossFocusTimerActivity::render(RenderLock&&) {
   if (state == State::Running) {
     const unsigned long elapsed = millis() - startMs;
     const unsigned long total = static_cast<unsigned long>(planned) * MINUTE_MS;
-    const unsigned long leftMs = elapsed >= total ? 0 : total - elapsed;
-    shownLeft = static_cast<int>((leftMs + MINUTE_MS - 1) / MINUTE_MS);
+    shownLeft = minutesLeft();
 
     const bool shortScreen = UITheme::shortScreen();
     const int digitH = shortScreen ? DIGIT_H_SHORT : DIGIT_H;
