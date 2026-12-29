@@ -17,6 +17,7 @@
 #include "components/themes/BaseTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
+#include "components/themes/moss/MossTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
 
 UITheme UITheme::instance;
@@ -35,10 +36,22 @@ bool UITheme::supportsCoverGrid() { return HalMemory::getPsramHeap().totalBytes 
 
 bool UITheme::hasCoverGridHome() { return SETTINGS.uiTheme == CrossPointSettings::COVER_GRID && supportsCoverGrid(); }
 
+#if FREEINK_CAP_TOUCH
+bool UITheme::supportsMoss() {
+  // The home needs this much room in portrait.
+  const auto& board = BoardConfig::ACTIVE;
+  return BoardConfig::hasTouch() && std::min(board.displayWidth, board.displayHeight) >= 480 &&
+         std::max(board.displayWidth, board.displayHeight) >= 800;
+}
+
+bool UITheme::isMoss() const { return currentMetrics == &MossMetrics::values; }
+#endif
+
 void UITheme::drawCoverGridHome(CoverGridHomeUi& home) { home.renderUi(); }
 
 void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
   if (type == CrossPointSettings::COVER_GRID && !supportsCoverGrid()) type = CrossPointSettings::LYRA;
+  if (type == CrossPointSettings::MOSS && !supportsMoss()) type = CrossPointSettings::LYRA;
 
   switch (type) {
     case CrossPointSettings::UI_THEME::CLASSIC:
@@ -46,6 +59,19 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentTheme = std::make_unique<BaseTheme>();
       currentMetrics = &BaseMetrics::values;
       break;
+    case CrossPointSettings::UI_THEME::MOSS: {
+#if FREEINK_CAP_TOUCH
+      auto theme = makeUniqueNoThrow<MossTheme>();
+      if (!theme) {
+        LOG_ERR("UI", "OOM: Moss theme");
+        return;
+      }
+      currentTheme = std::move(theme);
+      currentMetrics = &MossMetrics::values;
+      LOG_DBG("UI", "Using Moss theme");
+#endif
+      break;
+    }
     case CrossPointSettings::UI_THEME::COVER_GRID:
     case CrossPointSettings::UI_THEME::LYRA: {
       // The cover home owns its screen-lifetime UI state; other screens retain Lyra styling.

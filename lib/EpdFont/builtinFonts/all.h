@@ -18,6 +18,7 @@
 #include <builtinFonts/notosans_18_regular.h>
 #include <builtinFonts/slab_17_regular.h>
 #include <builtinFonts/slab_23_regular.h>
+#include <builtinFonts/slab_30_regular.h>
 #include <builtinFonts/slab_44_regular.h>
 #include <builtinFonts/slab_mono_9_bold.h>
 #include <builtinFonts/ubuntu_10_bold.h>

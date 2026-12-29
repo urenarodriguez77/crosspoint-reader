@@ -11,7 +11,6 @@
 
 #include "FreeInkUIIcon.h"
 #include "MappedInputManager.h"
-#include "MossDrawIcon.h"
 #include "MossDumpActivity.h"
 #include "MossFocusActivity.h"
 #include "MossFocusLog.h"
@@ -31,6 +30,7 @@
 #include "activities/RenderLock.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
+#include "components/themes/moss/MossDrawIcon.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;

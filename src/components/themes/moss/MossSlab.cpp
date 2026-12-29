@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "MossDigits.h"
+#include "MossDrawIcon.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -35,11 +36,12 @@ void textRight(const GfxRenderer& r, const int font, const int right, const int 
   textAt(r, font, right - r.getTextWidth(font, text), y, text, black);
 }
 
-void box(const GfxRenderer& r, const int x, const int y, const int size, const int line, const bool filled) {
+void box(const GfxRenderer& r, const int x, const int y, const int size, const int line, const bool filled,
+         const bool ink = true) {
   if (filled) {
-    r.fillRect(x, y, size, size);
+    r.fillRect(x, y, size, size, ink);
   } else {
-    r.drawRect(x, y, size, size, line, true);
+    r.drawRect(x, y, size, size, line, ink);
   }
 }
 
@@ -98,8 +100,11 @@ void drawHuge(const GfxRenderer& r, const Rect& area, const char* text, const bo
     int step;      // line step, tighter than the font's own
     int baseline;  // of the first line, from the top of the area
   };
-  static constexpr Face FACES[] = {
-      {SLAB_44_FONT_ID, BIG_STEP, 72}, {SLAB_23_FONT_ID, 50, 42}, {SLAB_17_FONT_ID, 40, 32}, {UI_12_FONT_ID, 34, 32}};
+  static constexpr Face FACES[] = {{SLAB_44_FONT_ID, BIG_STEP, 72},
+                                   {SLAB_30_FONT_ID, 62, 54},
+                                   {SLAB_23_FONT_ID, 50, 42},
+                                   {SLAB_17_FONT_ID, 40, 32},
+                                   {UI_12_FONT_ID, 34, 32}};
   for (const Face& face : FACES) {
     const int maxLines = std::max(1, area.h / face.step);
     const bool last = &face == std::end(FACES) - 1;
@@ -173,16 +178,20 @@ bool active(const GfxRenderer& r, const bool hasTouch) {
   return hasTouch && r.getScreenWidth() >= MIN_W && r.getScreenHeight() >= MIN_H;
 }
 
-void drawBar(const GfxRenderer& r, const char* title, const char* right) {
+void drawBar(const GfxRenderer& r, const char* title, const char* right, const bool back) {
   const int width = r.getScreenWidth();
   constexpr int BASELINE = 24;
   r.fillRect(0, 0, width, BAR_H);
-  for (int i = 0; i < 3; ++i) {
-    r.drawLine(21 + i, 9, 14 + i, 16, false);
-    r.drawLine(14 + i, 16, 21 + i, 23, false);
+  if (back) {
+    for (int i = 0; i < 3; ++i) {
+      r.drawLine(21 + i, 9, 14 + i, 16, false);
+      r.drawLine(14 + i, 16, 21 + i, 23, false);
+    }
+    HeaderBackTapTarget::set(0, 0, 48, BAR_H);
+  } else {
+    HeaderBackTapTarget::clear();
   }
-  textAt(r, SLAB_MONO_FONT_ID, 40, BASELINE, title, false);
-  HeaderBackTapTarget::set(0, 0, 48, BAR_H);
+  textAt(r, SLAB_MONO_FONT_ID, back ? 40 : 14, BASELINE, title, false);
 
   // The shared header knows the clock and battery settings.
   freeink::ui::HeaderProps header;
@@ -201,6 +210,37 @@ void drawBar(const GfxRenderer& r, const char* title, const char* right) {
   std::string line = text;
   while (!line.empty() && line.back() == ' ') line.pop_back();
   textRight(r, SLAB_MONO_FONT_ID, x, BASELINE, line.c_str(), false);
+}
+
+void drawBook(const GfxRenderer& r, const Rect& slab, const char* title, const int progress, const bool selected) {
+  constexpr int BOXES = 14;
+  constexpr int BOX = 20;
+  constexpr int PITCH = 24;
+  r.fillRect(slab.x, slab.y, slab.w, slab.h);
+  r.fillRect(slab.x, slab.y, slab.w, 1, false);
+  if (selected) r.fillRect(slab.x, slab.y, 8, slab.h - 8, false);
+  const int x = slab.x + 20;
+  const int boxY = slab.bottom() - 54;
+  drawHuge(r, {x, slab.y + 14, slab.w - 40, boxY - slab.y - 24}, title, false);
+  if (progress < 0) return;
+  const int filled = filledBoxes(progress, 100, BOXES);
+  for (int i = 0; i < BOXES; ++i) box(r, x + i * PITCH, boxY, BOX, 2, i < filled, false);
+  char percent[8];
+  snprintf(percent, sizeof(percent), "%d%%", std::min(progress, 100));
+  textRight(r, SLAB_30_FONT_ID, slab.right() - 18, boxY + BOX + 10, percent, false);
+}
+
+void drawMenuRow(const GfxRenderer& r, const Rect& row, const char* text, const freeink::Icon* icon,
+                 const bool selected, const bool ruleBelow) {
+  if (selected) r.fillRect(row.x + 8, row.y + 4, row.w - 16, row.h - 8);
+  if (icon) mossDrawIcon(r, *icon, row.x + 30, row.y + (row.h - icon->h) / 2, !selected);
+  const int x = row.x + 84;
+  const int width = row.right() - 20 - x;
+  const bool big = r.getTextWidth(SLAB_30_FONT_ID, text) <= width && covers(r, SLAB_30_FONT_ID, text);
+  const int font = big ? SLAB_30_FONT_ID : SLAB_23_FONT_ID;
+  // Half the height of a capital brings the baseline below the middle of the row.
+  textAt(r, font, x, row.y + row.h / 2 + (big ? 23 : 18), r.truncatedText(font, text, width).c_str(), !selected);
+  if (ruleBelow) r.fillRect(row.x + 20, row.bottom() - RULE / 2, row.w - 40, RULE);
 }
 
 Rect TodayLayout::iconCell(const int index, const int count) const {

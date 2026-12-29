@@ -3,8 +3,8 @@
 #include <string>
 
 #include "MossFocusLog.h"
-#include "MossSlab.h"
 #include "activities/Activity.h"
+#include "components/themes/moss/MossSlab.h"
 
 // A running focus block: big minutes-left digits that change once a minute,
 // the task, and a progress bar. Stopping early asks twice and still counts

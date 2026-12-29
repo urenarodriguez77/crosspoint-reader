@@ -137,9 +137,10 @@ EpdFont ui12BoldFont(&ubuntu_12_bold);
 EpdFontFamily ui12FontFamily(12, &ui12RegularFont, &ui12BoldFont);
 
 #if FREEINK_CAP_TOUCH
-// The Slab look of the Moss planner.
+// The Slab look of the Moss planner and theme.
 EpdFont slab17Font(&slab_17_regular);
 EpdFont slab23Font(&slab_23_regular);
+EpdFont slab30Font(&slab_30_regular);
 EpdFont slab44Font(&slab_44_regular);
 EpdFont slabMonoFont(&slab_mono_9_bold);
 #endif
@@ -709,8 +710,13 @@ void setupDisplayAndFonts(bool seamless = false) {
 #if FREEINK_CAP_TOUCH
   renderer.insertFont(SLAB_17_FONT_ID, EpdFontFamily(17, &slab17Font));
   renderer.insertFont(SLAB_23_FONT_ID, EpdFontFamily(23, &slab23Font));
+  renderer.insertFont(SLAB_30_FONT_ID, EpdFontFamily(30, &slab30Font));
   renderer.insertFont(SLAB_44_FONT_ID, EpdFontFamily(44, &slab44Font));
   renderer.insertFont(SLAB_MONO_FONT_ID, EpdFontFamily(9, &slabMonoFont));
+  for (const int id : {SLAB_17_FONT_ID, SLAB_23_FONT_ID, SLAB_30_FONT_ID, SLAB_44_FONT_ID}) {
+    renderer.setScriptFallbackFont(id, UI_12_FONT_ID);
+  }
+  renderer.setScriptFallbackFont(SLAB_MONO_FONT_ID, SMALL_FONT_ID);
 #endif
 
   sdFontSystem.begin(renderer, smallFontFamily, ui10FontFamily, ui12FontFamily);

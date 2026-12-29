@@ -73,6 +73,9 @@ struct ThemeMetrics {
   // Selected-tab pill fills its equal-width slot (legacy RoundedRaff tabs)
   // instead of shrinking to hug the label (legacy Lyra tabs).
   bool tabPillFullSlot = false;
+  // Keep the selected tab's pill solid while the selection is down in the list.
+  bool tabPillStaysSolid = false;
+  bool headerInverted = false;  // paper-colored header content on a black band
 
   int scrollBarWidth;
   int scrollBarRightOffset;
@@ -260,7 +263,7 @@ class BaseTheme {
   // Menu row height as DRAWN by drawButtonMenu. HomeActivity builds its touch
   // grid from this, so hit bands always match the visuals (RoundedRaff derives
   // its row height from the font, not the metrics table).
-  virtual int getMenuRowHeight(const GfxRenderer& renderer) const;
+  virtual int getMenuRowHeight(const GfxRenderer& renderer, int rowCount) const;
   // Also draws the wall clock opposite the battery when the user enabled
   // SETTINGS.clockShowInHeader and an RTC is present. On touch boards a
   // tappable back button leads the band (see HeaderBackTapTarget); root
@@ -282,6 +285,10 @@ class BaseTheme {
   // applyHeaderStatus.
   static freeink::ui::Rect headerBand(const GfxRenderer& renderer, freeink::ui::Rect rect,
                                       freeink::ui::HeaderProps& props);
+  // Recolors a finished header for themes with a black band (headerInverted)
+  // and extends the band to the top edge; does nothing for the others. Call it
+  // last, right before fui::header().
+  static void applyHeaderInversion(freeink::ui::HeaderProps& props, const freeink::ui::Rect& band);
   // Shared clock/battery positioning copied from Lyra (all themes),
   // without changing the header or content height.
   static constexpr int HEADER_STATUS_TOP = 10;

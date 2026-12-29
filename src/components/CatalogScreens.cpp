@@ -64,6 +64,7 @@ void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& rendere
   header.trailingStyles = fui::plainStyles(fui::Paint::solid(fui::Color::Black));
   header.sidePadding = theme.headerSidePadding;
   header.minTouchSize = theme.minTouchSize;
+  BaseTheme::applyHeaderInversion(header, band);
   fui::header(screen.frame(), band, header);
   screen.setContentMarginFromScreen(catalogContentMargin());
 }

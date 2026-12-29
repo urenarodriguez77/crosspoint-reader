@@ -447,7 +447,8 @@ void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
     // Labeled, multi-line comparison flowing from the top. Indent everything to
     // the list rows' content-left (the row inset + side padding the list adds
     // below) so the "Remote"/"Local" labels sit directly above the row icons.
-    auto labelStyle = screen.theme().bodyText;
+    // The Moss body line is taller, and both action rows must still fit in landscape.
+    auto labelStyle = UITheme::getInstance().isMoss() ? screen.theme().smallText : screen.theme().bodyText;
     labelStyle.bold = true;
     auto detailStyle = screen.theme().smallText;
     const int16_t labelH = screen.target().lineHeight(labelStyle.font);

@@ -9,6 +9,7 @@
 #include "FreeInkUIIcon.h"
 #include "MappedInputManager.h"
 #include "MossIcons.h"
+#include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -150,7 +151,8 @@ void MossMoodActivity::buildScreen(UiScreen& screen) {
   const auto leftW = static_cast<int16_t>(body.width * LEFT_PERCENT / 100);
   chart = fui::Rect{static_cast<int16_t>(body.x + leftW + 2 * GAP), body.y,
                     static_cast<int16_t>(body.width - leftW - 3 * GAP), body.height};
-  const int16_t labelH = static_cast<int16_t>(renderer.getLineHeight(UI_12_FONT_ID) + 4);
+  const int bodyFont = uiScaleSpec().bodyFontId;
+  const int16_t labelH = static_cast<int16_t>(renderer.getLineHeight(bodyFont) + 4);
   const auto cellW = static_cast<int16_t>((leftW - 2 * GAP - (MossMood::LEVELS - 1) * GAP) / MossMood::LEVELS);
   const auto left = static_cast<int16_t>(body.x + GAP);
 
@@ -195,21 +197,22 @@ void MossMoodActivity::buildScreen(UiScreen& screen) {
 void MossMoodActivity::drawFooter() {
   UiListActivity::drawFooter();
   if (chart.empty()) return;
+  const int bodyFont = uiScaleSpec().bodyFontId;
   char text[48];
   if (showRow) {
     const fui::Rect& row = onMood ? moodLabel : energyLabel;
     renderer.fillRect(row.x, row.y + row.height - 3, row.width, 2);
   }
   snprintf(text, sizeof(text), "Energy: %s", ENERGY_WORDS[energy]);
-  renderer.drawText(UI_12_FONT_ID, energyLabel.x, energyLabel.y, text, true, EpdFontFamily::BOLD);
+  renderer.drawText(bodyFont, energyLabel.x, energyLabel.y, text, true, EpdFontFamily::BOLD);
   snprintf(text, sizeof(text), "Mood: %s", MOOD_WORDS[mood]);
-  renderer.drawText(UI_12_FONT_ID, moodLabel.x, moodLabel.y, text, true, EpdFontFamily::BOLD);
+  renderer.drawText(bodyFont, moodLabel.x, moodLabel.y, text, true, EpdFontFamily::BOLD);
 
   // 7-day chart: per day an energy bar (black) and a mood bar (gray), 1 to 5.
   renderer.fillRect(chart.x - GAP, chart.y, 1, chart.height);
-  const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
+  const int lineH = renderer.getLineHeight(bodyFont);
   const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
-  renderer.drawText(UI_12_FONT_ID, chart.x, chart.y, "Last 7 days", true, EpdFontFamily::BOLD);
+  renderer.drawText(bodyFont, chart.x, chart.y, "Last 7 days", true, EpdFontFamily::BOLD);
   const int legendY = chart.y + lineH + 4;
   renderer.fillRect(chart.x, legendY + 3, 10, 10);
   renderer.drawText(SMALL_FONT_ID, chart.x + 14, legendY, "Energy");

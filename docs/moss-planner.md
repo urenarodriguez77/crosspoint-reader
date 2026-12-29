@@ -6,7 +6,7 @@ It is not part of upstream CrossPoint.
 ## Step 1: today's task list
 
 Open **Home → Moss planner** (first item on the Home menu with the
-default Lyra or Classic theme; not shown with the Cover Grid theme yet).
+Lyra, Classic or Moss theme; not shown with the Cover Grid theme yet).
 
 | Action | Touch | Buttons |
 | --- | --- | --- |
@@ -18,6 +18,22 @@ default Lyra or Classic theme; not shown with the Cover Grid theme yet).
 
 The header shows progress: `1 OF 5` on the X4 Pro, `Today  2/5 done` on the
 Terminal 002.
+
+## The Moss theme
+
+On the X4 Pro, choose **Settings > Display > UI Theme > Moss** to give the whole
+reader the Slab look: a black title band, tall League Gothic lists, square
+corners and a black selected row. The home screen shows the open book in a black
+slab with its progress, then the menu. It shows no cover.
+
+- The keyboard, small text under list items, most status and message screens
+  (such as Wi-Fi, File Transfer and updates), and the book pages keep their
+  usual letters.
+- The UI Font setting changes only the text that is not in League Gothic.
+- Titles in a script League Gothic lacks, such as Cyrillic or Greek, use the
+  usual UI font.
+- Today and the focus timer have the Slab look with every theme.
+- Boards without touch or PSRAM do not offer this theme.
 
 ## Step 4: Today and Top 3
 

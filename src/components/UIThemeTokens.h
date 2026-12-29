@@ -4,6 +4,11 @@
 
 #include "UITheme.h"
 
+// Row labels of the denser lists (files, reader menu): the small font, except in Moss, whose body face is narrow.
+inline freeink::ui::TextStyle uiRowLabelText(const freeink::ui::ThemeTokens& theme) {
+  return UITheme::getInstance().isMoss() ? theme.bodyText : theme.smallText;
+}
+
 // Merges the active UITheme's shape (row gaps, radii, insets, selection
 // style) with the uiScale-derived sizes into FreeInkUI theme tokens: the
 // theme says what lists look like, the scale says how big they are.

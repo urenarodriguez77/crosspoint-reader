@@ -3,6 +3,8 @@
 #include <BoardConfig.h>
 #include <GfxRenderer.h>
 
+#include "Icon.h"
+
 // The Slab look of Moss: a black title bar, a black slab with the one thing to
 // do in huge letters, and hard 4 px rules. It only draws; the activities own the
 // data and the input. Built for touch boards only, so its fonts cost no flash
@@ -27,7 +29,12 @@ constexpr int STATUS_BOXES = 12;
 bool active(const GfxRenderer& r, bool hasTouch);
 
 // The title bar, with a back chevron on the left and `right`, the clock and the battery on the right.
-void drawBar(const GfxRenderer& r, const char* title, const char* right);
+void drawBar(const GfxRenderer& r, const char* title, const char* right, bool back = true);
+
+// The open book on the home screen. `progress` is a percentage, or negative when unknown.
+void drawBook(const GfxRenderer& r, const Rect& slab, const char* title, int progress, bool selected);
+void drawMenuRow(const GfxRenderer& r, const Rect& row, const char* text, const freeink::Icon* icon, bool selected,
+                 bool ruleBelow);
 
 struct TodayLayout {
   Rect slab;    // the current task

@@ -10,6 +10,7 @@
 #define SMALL_FONT_ID (-1769521860)
 #define SLAB_17_FONT_ID (1510965193)
 #define SLAB_23_FONT_ID (656411488)
+#define SLAB_30_FONT_ID (1852274520)
 #define SLAB_44_FONT_ID (1149039636)
 #define SLAB_MONO_FONT_ID (-1583047715)
 
@@ -24,5 +25,6 @@ static_assert(UI_12_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(SMALL_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(SLAB_17_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(SLAB_23_FONT_ID != 0, "Font ID collision with sentinel");
+static_assert(SLAB_30_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(SLAB_44_FONT_ID != 0, "Font ID collision with sentinel");
 static_assert(SLAB_MONO_FONT_ID != 0, "Font ID collision with sentinel");

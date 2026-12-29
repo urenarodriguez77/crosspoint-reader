@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BoardConfig.h>
 #include <EpdFontFamily.h>
 
 #include <functional>
@@ -42,6 +43,15 @@ class UITheme {
                                       EpdFontFamily::Style style = EpdFontFamily::REGULAR,
                                       TextVerticalAlignment verticalAlignment = TextVerticalAlignment::CENTER);
   static bool supportsCoverGrid();
+  // The Moss theme needs touch and a screen of at least 480 x 800; the settings
+  // list offers it only where Cover Grid is offered too. Builds without touch leave it out.
+#if FREEINK_CAP_TOUCH
+  static bool supportsMoss();
+  bool isMoss() const;
+#else
+  static constexpr bool supportsMoss() { return false; }
+  static constexpr bool isMoss() { return false; }
+#endif
   static bool hasCoverGridHome();
   static void drawCoverGridHome(CoverGridHomeUi& home);
   // A wide screen too low for the usual header and rows (Terminal 002: 792 x 272).

@@ -6,10 +6,10 @@
 
 #include "Icon.h"
 #include "MossFocusLog.h"
-#include "MossSlab.h"
 #include "MossTaskStore.h"
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
+#include "components/themes/moss/MossSlab.h"
 
 // Moss Today: the task list with a Top 3 pinned at the top, held in landscape.
 // Tap (or Select) a task to check it off, long-press it for Top 3 / Edit /

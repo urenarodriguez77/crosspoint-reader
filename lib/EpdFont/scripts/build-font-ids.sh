@@ -76,6 +76,12 @@ ruby -rdigest -e 'puts [
 ].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
 ))"
 
+echo "#define SLAB_30_FONT_ID ($(
+ruby -rdigest -e 'puts [
+  "./slab_30_regular.h",
+].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
+))"
+
 echo "#define SLAB_44_FONT_ID ($(
 ruby -rdigest -e 'puts [
   "./slab_44_regular.h",
@@ -98,6 +104,7 @@ FONT_ID_NAMES=(
   SMALL_FONT_ID
   SLAB_17_FONT_ID
   SLAB_23_FONT_ID
+  SLAB_30_FONT_ID
   SLAB_44_FONT_ID
   SLAB_MONO_FONT_ID
 )

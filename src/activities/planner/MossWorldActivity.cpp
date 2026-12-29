@@ -15,6 +15,7 @@
 #include "MossWriterActivity.h"
 #include "activities/RenderLock.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/UIScale.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -217,6 +218,7 @@ void MossWorldActivity::buildScreen(UiScreen& screen) {
 void MossWorldActivity::drawFooter() {
   UiListActivity::drawFooter();
   if (panel.empty()) return;
+  const int bodyFont = uiScaleSpec().bodyFontId;
   const int x = panel.x + PANEL_PAD;
   int y = panel.y;
   if (mapState == world::MapState::Ready) {
@@ -226,16 +228,16 @@ void MossWorldActivity::drawFooter() {
     const char* hint = mapState == world::MapState::Missing
                            ? (mappedInput.hasTouch() ? "Tap to draw the map" : "Press M to draw the map")
                            : "Could not read the map";
-    renderer.drawText(UI_12_FONT_ID, x + (PREVIEW_W - renderer.getTextWidth(UI_12_FONT_ID, hint)) / 2,
-                      y + (PREVIEW_H - renderer.getLineHeight(UI_12_FONT_ID)) / 2, hint);
+    renderer.drawText(bodyFont, x + (PREVIEW_W - renderer.getTextWidth(bodyFont, hint)) / 2,
+                      y + (PREVIEW_H - renderer.getLineHeight(bodyFont)) / 2, hint);
   }
   renderer.drawRect(x - 2, y - 2, PREVIEW_W + 4, PREVIEW_H + 4, 2, true);
-  renderer.drawRoundedRect(x, panel.y + ASK_Y, PREVIEW_W, ASK_H, 2, 8, true);
+  renderer.drawRoundedRect(x, panel.y + ASK_Y, PREVIEW_W, ASK_H, 2, UITheme::getInstance().isMoss() ? 0 : 8, true);
   y += PREVIEW_H + 14;
   char line[48];
   snprintf(line, sizeof(line), total == 1 ? "%d page" : "%d pages", total);
-  renderer.drawText(UI_12_FONT_ID, x, y, line, true, EpdFontFamily::BOLD);
-  y += renderer.getLineHeight(UI_12_FONT_ID) + 6;
+  renderer.drawText(bodyFont, x, y, line, true, EpdFontFamily::BOLD);
+  y += renderer.getLineHeight(bodyFont) + 6;
   const char* note = !message.empty()         ? message.c_str()
                      : mappedInput.hasTouch() ? "Link pages with [[Name]]"
                                               : "M map, Q question, [[Name]] links";

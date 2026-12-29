@@ -1,0 +1,11 @@
+# Regenerate from the repository root with:
+#   python3 freeink-sdk/libs/assets/Icons/tools/gen_icons.py \
+#     --manifest src/components/themes/moss/MossMenuIcons.manifest \
+#     --svgdir <lucide>/icons --sizes 32 --out src/components/themes/moss/MossMenuIcons.h
+menu_moss = sprout
+menu_folder = folder
+menu_library = library
+menu_plugins = blocks
+menu_book = book-open
+menu_transfer = arrow-left-right
+menu_settings = settings

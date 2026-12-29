@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate src/activities/planner/MossDigits.h, the huge digits of the Moss focus timer.
+"""Generate src/components/themes/moss/MossDigits.h, the huge digits of the Moss focus timer.
 
-Usage: gen_moss_digits.py > src/activities/planner/MossDigits.h
+Usage: gen_moss_digits.py > src/components/themes/moss/MossDigits.h
 
 Font glyphs stop at 255 px high, so these digits are stored as runs of ink. A
 band is `rows` equal rows, then `runs`, then a start and an end x per run.

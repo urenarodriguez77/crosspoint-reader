@@ -31,8 +31,8 @@ class UiAppHost {
 
   explicit UiAppHost(const GfxRenderer& renderer);
 
-  // Screen-entry reset: close the routing gate and rebind the shared theme
-  // tokens (refreshed for the active UITheme + this target's fonts). Call from
+  // Screen-entry reset: close the routing gate and rebind the active
+  // theme's fonts and shared tokens. Call from
   // onEnter/loadOnce before registering actions and the screen fn.
   void resetUi();
 

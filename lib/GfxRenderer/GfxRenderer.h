@@ -109,7 +109,8 @@ class GfxRenderer {
   // appears at the same point size as the surrounding UI text. Populated by the
   // app-level SD font setup when an SD family is loaded. See resolveTextFontId().
   std::map<int, int> fallbackFontMap_;
-  std::map<int, int> glyphFallbackIds_;  // see setGlyphFallbackFont
+  std::map<int, int> glyphFallbackIds_;   // see setGlyphFallbackFont
+  std::map<int, int> scriptFallbackMap_;  // see setScriptFallbackFont
   void relinkGlyphFallbacks();
   FontVariantProvider fontVariantProvider_;
 
@@ -200,6 +201,9 @@ class GfxRenderer {
   // setFallbackFont maps a primary UI font id to an SD font id of the same size.
   void setFallbackFont(int primaryFontId, int fallbackFontId) { fallbackFontMap_[primaryFontId] = fallbackFontId; }
   void clearFallbackFonts() { fallbackFontMap_.clear(); }
+  // A whole string goes to `fallbackFontId` when `fontId`, a display face with few scripts, lacks one of its letters.
+  // The fallback's own setFallbackFont() still applies after that. clearFallbackFonts() keeps this.
+  void setScriptFallbackFont(int fontId, int fallbackFontId) { scriptFallbackMap_[fontId] = fallbackFontId; }
 
   void setFontVariantProvider(const FontVariantProvider& provider) { fontVariantProvider_ = provider; }
   int resolveFontVariant(const int fontId, const float scale) const {
