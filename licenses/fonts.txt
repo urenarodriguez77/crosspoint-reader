@@ -404,6 +404,34 @@ https://scripts.sil.org/OFL
 Full terms: see the shared OFL 1.1 section at the end of this file.
 
 ========================================================================
+Slab 17, 23, 30 and 44, and the Moss timer digits (from League Gothic)
+Source: lib/EpdFont/builtinFonts/source/LeagueGothic
+========================================================================
+
+Copyright 2010 The League Gothic Project Authors (https://github.com/theleagueof/league-gothic)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is also available with a FAQ at:
+https://scripts.sil.org/OFL
+
+
+Full terms: see the shared OFL 1.1 section at the end of this file.
+
+========================================================================
+Slab Mono (from IBM Plex Mono)
+Source: lib/EpdFont/builtinFonts/source/IBMPlexMono
+========================================================================
+
+Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is also available with a FAQ at:
+https://scripts.sil.org/OFL
+
+
+Full terms: see the shared OFL 1.1 section at the end of this file.
+
+========================================================================
 NotoSans and NotoSansExtended
 Source: lib/EpdFont/builtinFonts/source/NotoSans
 ========================================================================

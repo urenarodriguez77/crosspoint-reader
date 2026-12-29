@@ -506,7 +506,29 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
     props.styles.normal.border = fui::Paint::solid(fui::Color::Black);
     props.styles.normal.borderWidth = tokens.headerUnderline;
   }
+  applyHeaderInversion(props, band);
   fui::header(ui.frame, band, props);
+}
+
+void BaseTheme::applyHeaderInversion(freeink::ui::HeaderProps& props, const freeink::ui::Rect& band) {
+#if FREEINK_CAP_TOUCH
+  if (!UITheme::getInstance().getMetrics().headerInverted) return;
+  namespace fui = freeink::ui;
+  const auto paper = fui::Paint::solid(fui::Color::White);
+  props.styles = fui::plainStyles(paper);
+  props.styles.normal.background = fui::Paint::solid(fui::Color::Black);
+  props.leadingStyles = fui::plainStyles(paper);
+  props.trailingStyles = fui::plainStyles(paper);
+  props.titleText.color = fui::Color::White;
+  props.subtitleText.color = fui::Color::White;
+  props.trailingText.color = fui::Color::White;
+  props.status.battery.color = fui::Color::White;
+  props.status.battery.text.color = fui::Color::White;
+  props.bleed.top = band.y;
+#else
+  (void)props;
+  (void)band;
+#endif
 }
 
 void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {
@@ -775,7 +797,9 @@ void BaseTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
   }
 }
 
-int BaseTheme::getMenuRowHeight(const GfxRenderer&) const { return UITheme::getInstance().getMetrics().menuRowHeight; }
+int BaseTheme::getMenuRowHeight(const GfxRenderer&, int) const {
+  return UITheme::getInstance().getMetrics().menuRowHeight;
+}
 
 void BaseTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
                                const std::function<std::string(int index)>& buttonLabel,
@@ -808,14 +832,15 @@ void BaseTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount
 
 Rect BaseTheme::drawPopup(const GfxRenderer& renderer, const char* message) const {
   const auto& metrics = UITheme::getInstance().getMetrics();
+  const int fontId = uiScaleSpec().bodyFontId;
   const int marginX = metrics.popupMarginX;
   const int marginY = metrics.popupMarginY;
   const int frameThickness = metrics.popupFrameThickness;
   const EpdFontFamily::Style popupFontFamily = metrics.popupTextBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
   // Scale y position proportionally to screen height
   const int y = static_cast<int>(renderer.getScreenHeight() * metrics.popupTopOffsetRatio);
-  const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, message, popupFontFamily);
-  const int textHeight = renderer.getLineHeight(UI_12_FONT_ID);
+  const int textWidth = renderer.getTextWidth(fontId, message, popupFontFamily);
+  const int textHeight = renderer.getLineHeight(fontId);
   const int w = textWidth + marginX * 2;
   const int h = textHeight + marginY * 2;
   const int x = (renderer.getScreenWidth() - w) / 2;
@@ -832,7 +857,7 @@ Rect BaseTheme::drawPopup(const GfxRenderer& renderer, const char* message) cons
 
   const int textX = x + (w - textWidth) / 2;
   const int textY = y + marginY + metrics.popupTextBaselineOffsetY;
-  renderer.drawText(UI_12_FONT_ID, textX, textY, message, metrics.popupTextInverted, popupFontFamily);
+  renderer.drawText(fontId, textX, textY, message, metrics.popupTextInverted, popupFontFamily);
   renderer.displayBuffer();
   return Rect{x, y, w, h};
 }

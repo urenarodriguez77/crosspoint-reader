@@ -292,7 +292,8 @@ void HomeActivity::onEnter() {
                                                             : CoverGridHomeUi::SlotTab::NONE,
                        hasContinueReading);
   } else if (hasContinueReading &&
-             (SETTINGS.uiTheme == CrossPointSettings::LYRA || SETTINGS.uiTheme == CrossPointSettings::COVER_GRID)) {
+             (SETTINGS.uiTheme == CrossPointSettings::LYRA || SETTINGS.uiTheme == CrossPointSettings::COVER_GRID ||
+              UITheme::getInstance().isMoss())) {
     continueReadingProgress = loadBookProgress(recentBooks.front().path);
   }
 
@@ -491,7 +492,7 @@ void HomeActivity::loop() {
   int menuRow = -1;
   // Row height from the theme, not the metrics table: RoundedRaff draws
   // font-derived rows and the touch grid must match the visuals exactly.
-  const int menuRowHeight = GUI.getMenuRowHeight(renderer);
+  const int menuRowHeight = GUI.getMenuRowHeight(renderer, renderedMenuCount);
   const auto menuTouch = mappedInput.rowTouch(menuRow, menuTop, menuRowHeight + metrics.menuSpacing, renderedMenuCount,
                                               0, INT32_MAX, menuRowHeight);
   if (menuTouch != MappedInputManager::RowTouch::None) {
@@ -619,13 +620,16 @@ void HomeActivity::render(RenderLock&&) {
                                             tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
-  renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  // The large black areas of the Moss home would show the last screen through a fast refresh.
+  const bool clean = (cleanInitialRefresh || UITheme::getInstance().isMoss()) && !firstRenderDone;
+  renderer.displayBuffer(clean ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
 
   firstRenderDone = true;
   if (!recentsLoaded && !recentsLoading) {
     recentsLoading = true;
     const int themeThumbHeight = GUI.homeCoverThumbHeight(renderer);
-    loadRecentCovers(themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight);
+    const int thumbHeight = themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight;
+    if (thumbHeight > 0) loadRecentCovers(thumbHeight);  // a height of 0 means the theme shows no covers
   }
 }
 

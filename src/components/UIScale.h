@@ -1,4 +1,7 @@
 #pragma once
+#include <BoardConfig.h>
+
+#include "components/UITheme.h"
 #include "fontIds.h"
 
 // FreeInkUI font slots. Row heights, header height, and touch sizes are not
@@ -20,5 +23,12 @@ inline UIScaleSpec uiScaleSpec() {
   // size-matched SD CJK fallback) where the NotoSans reader subsets do not.
   // Same font develop's drawHeader used, so script coverage matches develop.
   spec.titleFontId = UI_12_FONT_ID;
+#if FREEINK_CAP_TOUCH
+  // The Moss faces hand text they lack letters for to the UI font (setScriptFallbackFont in main.cpp).
+  if (UITheme::getInstance().isMoss()) {
+    spec.bodyFontId = SLAB_17_FONT_ID;
+    spec.titleFontId = SLAB_23_FONT_ID;
+  }
+#endif
   return spec;
 }

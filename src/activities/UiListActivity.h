@@ -36,6 +36,11 @@ class UiListActivity : public Activity, protected UiAppHost {
   // --- subclass contract -----------------------------------------------------
   // Current number of list rows (re-read every loop pass; may change).
   virtual int listCount() const = 0;
+  // How many entries the buttons walk. More than listCount() when entries drawn
+  // outside the list come first (pass their number to syncListViewport). Those
+  // entries count in nav.selected and in the index Confirm gives activateIndex();
+  // touch events and the swipe-delete hooks always give list rows.
+  virtual int selectableCount() const { return listCount(); }
   // Build the screen: content margin, items, ListProps (call syncListViewport
   // right before screen.list). Runs on the render task via the base trampoline.
   virtual void buildScreen(UiScreen& screen) = 0;

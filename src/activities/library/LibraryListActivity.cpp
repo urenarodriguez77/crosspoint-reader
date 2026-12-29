@@ -997,6 +997,7 @@ void LibraryListActivity::buildHeader(UiScreen& screen) {
                                                fui::Rect{frameRect.x, static_cast<int16_t>(metrics.topPadding),
                                                          frameRect.width, static_cast<int16_t>(metrics.headerHeight)},
                                                header);
+  BaseTheme::applyHeaderInversion(header, band);
   fui::header(screen.frame(), band, header);
 }
 

@@ -27,8 +27,10 @@
 #include "MossWorldListActivity.h"
 #include "MossWriterListActivity.h"
 #include "activities/ActivityManager.h"
+#include "activities/RenderLock.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
+#include "components/themes/moss/MossDrawIcon.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -59,6 +61,10 @@ MossPlannerActivity::MossPlannerActivity(GfxRenderer& renderer, MappedInputManag
 
 void MossPlannerActivity::onEnter() {
   MossOrientation::enter(renderer);
+#if FREEINK_CAP_TOUCH
+  slabLook = MossSlab::active(renderer, mappedInput.hasTouch());
+  slabRenders = 0;
+#endif
   UiListActivity::onEnter();
   app.on(ACTION_PANEL, &MossPlannerActivity::panelTrampoline, this);
   MossTaskStore::load(tasks);
@@ -85,8 +91,18 @@ void MossPlannerActivity::onExit() {
 void MossPlannerActivity::reloadTasks() {
   focusStats = MossFocusLog::load();
   loadRoutineProgress();
-  MossTaskStore::load(tasks);
-  rebuildRows();
+  std::vector<MossTask> loaded;
+  MossTaskStore::load(loaded);
+  {
+    RenderLock lock(*this);
+    tasks = std::move(loaded);
+    rebuildRows();
+  }
+  refreshAfterScreen();
+}
+
+void MossPlannerActivity::refreshAfterScreen() {
+  slabRenders = 0;
   requestUpdate();
 }
 
@@ -112,7 +128,7 @@ void MossPlannerActivity::openWins() {
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(wins), [this](const ActivityResult&) { requestUpdate(); });
+  startActivityForResult(std::move(wins), [this](const ActivityResult&) { refreshAfterScreen(); });
 }
 
 void MossPlannerActivity::openWorlds() {
@@ -122,7 +138,7 @@ void MossPlannerActivity::openWorlds() {
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(worlds), [this](const ActivityResult&) { requestUpdate(); });
+  startActivityForResult(std::move(worlds), [this](const ActivityResult&) { refreshAfterScreen(); });
 }
 
 void MossPlannerActivity::openMood() {
@@ -132,7 +148,7 @@ void MossPlannerActivity::openMood() {
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(mood), [this](const ActivityResult&) { requestUpdate(); });
+  startActivityForResult(std::move(mood), [this](const ActivityResult&) { refreshAfterScreen(); });
 }
 
 void MossPlannerActivity::openRoutines() {
@@ -201,6 +217,20 @@ void MossPlannerActivity::panelTrampoline(const fui::ActionEvent& event, void* u
     case PANEL_WORLDS:
       self->openWorlds();
       break;
+    case PANEL_SLAB:
+#if FREEINK_CAP_TOUCH
+      self->closeSwipeDelete();
+#endif
+      if (event.longPress) self->onRowLongPress(0);
+      break;
+    case PANEL_SLAB_BUTTON:
+      self->app.clearTapFlash();
+      if (self->slabRows > 0) {
+        self->toggleTask(self->taskAt(0), 0);
+      } else {
+        self->openEditor(-1);
+      }
+      break;
     default:
       break;
   }
@@ -230,6 +260,15 @@ void MossPlannerActivity::rebuildRows() {
     if (tasks[i].top == 0) rowTask.push_back(static_cast<int>(i));
   }
   if (tasks.size() < MossTaskStore::MAX_TASKS) rowTask.push_back(-1);
+  // The slab takes the first open task out of the list.
+  slabRows = 0;
+  if (slabLook) {
+    const auto open = std::find_if(rowTask.begin(), rowTask.end(), [this](int t) { return t >= 0 && !tasks[t].done; });
+    if (open != rowTask.end()) {
+      std::rotate(rowTask.begin(), open, open + 1);
+      slabRows = 1;
+    }
+  }
 
   // Labels first: rowItems keep pointers into rowLabels.
   rowLabels.assign(rowTask.size(), {});
@@ -250,11 +289,13 @@ void MossPlannerActivity::rebuildRows() {
 
   rowItems.clear();
   rowItems.reserve(rowTask.size());
-  for (size_t row = 0; row < rowTask.size(); ++row) {
+  for (size_t row = slabRows; row < rowTask.size(); ++row) {
     const int t = rowTask[row];
     fui::ListItem item;
-    item.actionValue = static_cast<int16_t>(row);
-    if (t < 0) {
+    item.actionValue = static_cast<int16_t>(row - slabRows);
+    if (slabLook) {
+      // Only the touch area: drawSlab() draws the row.
+    } else if (t < 0) {
       item.label = ADD_LABEL;
       item.bold = true;
     } else {
@@ -280,39 +321,38 @@ int MossPlannerActivity::rowOf(const int task) const {
   return 0;
 }
 
-void MossPlannerActivity::persistAndRefresh() {
-  rebuildRows();
+// The render task reads the tasks and rows, so they change only under its lock.
+void MossPlannerActivity::changeTasks(const std::function<void()>& change, const std::function<int()>& select) {
+  {
+    RenderLock lock(*this);
+    change();
+    MossTaskStore::compactTop(tasks);
+    rebuildRows();
+    nav.selected = std::clamp(select ? select() : nav.selected.load(), 0, std::max(0, selectableCount() - 1));
+  }
   MossTaskStore::save(tasks);
-  if (nav.selected >= listCount()) nav.selected = listCount() - 1;
-  if (nav.selected < 0) nav.selected = 0;
   requestUpdate();
 }
 
 void MossPlannerActivity::setTop(const int task, const uint8_t slot) {
   if (task < 0 || task >= static_cast<int>(tasks.size()) || slot > MossTaskStore::TOP_SLOTS) return;
-  if (slot == 0) {
-    tasks[task].top = 0;
-  } else {
-    for (auto& other : tasks) {
-      if (other.top == slot) other.top = 0;
-    }
-    tasks[task].top = slot;
-  }
-  MossTaskStore::compactTop(tasks);
-  rebuildRows();
-  nav.selected = rowOf(task);
-  persistAndRefresh();
+  changeTasks(
+      [&] {
+        for (auto& other : tasks) {
+          if (slot > 0 && other.top == slot) other.top = 0;
+        }
+        tasks[task].top = slot;
+      },
+      [&] { return rowOf(task); });
 }
 
 void MossPlannerActivity::deleteTask(const int task) {
   if (task < 0 || task >= static_cast<int>(tasks.size())) return;
-  tasks.erase(tasks.begin() + task);
-  MossTaskStore::compactTop(tasks);
-  persistAndRefresh();
+  changeTasks([&] { tasks.erase(tasks.begin() + task); });
 }
 
 void MossPlannerActivity::activateIndex(const int index) {
-  if (index < 0 || index >= listCount()) return;
+  if (index < 0 || index >= selectableCount()) return;
   nav.selected = index;
   const int t = taskAt(index);
   if (t < 0) {
@@ -320,7 +360,13 @@ void MossPlannerActivity::activateIndex(const int index) {
     openEditor(-1);
     return;
   }
-  tasks[t].done = !tasks[t].done;
+  // In the slab look a task can move when it is checked, so the selection follows it.
+  toggleTask(t, slabLook && index > 0 ? -1 : index);
+}
+
+void MossPlannerActivity::toggleTask(const int t, const int selectAfter) {
+  if (t < 0 || t >= static_cast<int>(tasks.size())) return;
+  changeTasks([&] { tasks[t].done = !tasks[t].done; }, [&] { return selectAfter >= 0 ? selectAfter : rowOf(t); });
   // A checked task is a win; unchecking it the same day takes the win back.
   const std::string win = "Done: " + tasks[t].text;
   if (tasks[t].done) {
@@ -328,7 +374,20 @@ void MossPlannerActivity::activateIndex(const int index) {
   } else {
     MossWins::removeToday(win);
   }
-  persistAndRefresh();
+}
+
+void MossPlannerActivity::onRowAction(const fui::ActionEvent& event) {
+  const int index = rowOfListRow(event.value);
+  const int t = taskAt(index);
+  if (event.longPress) {
+    onRowLongPress(index);
+  } else if (slabLook && t >= 0) {
+    // A tapped row stays unmarked: only the keyboard needs to see a selection.
+    app.clearTapFlash();
+    toggleTask(t, 0);
+  } else {
+    activateIndex(index);
+  }
 }
 
 void MossPlannerActivity::onRowLongPress(const int index) {
@@ -369,7 +428,7 @@ void MossPlannerActivity::openWriting() {
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(list), [this](const ActivityResult&) { requestUpdate(); });
+  startActivityForResult(std::move(list), [this](const ActivityResult&) { refreshAfterScreen(); });
 }
 
 bool MossPlannerActivity::handleCustomInput() {
@@ -422,7 +481,7 @@ bool MossPlannerActivity::handleCustomInput() {
       openEditor(-1, std::string(1, key.ch));
       return true;
     }
-    const int count = listCount();
+    const int count = selectableCount();
     if (count == 0) continue;
     if (key.special == S::Up) {
       moveSelectionTo((nav.selected + count - 1) % count);
@@ -447,6 +506,7 @@ bool MossPlannerActivity::handleCustomInput() {
 // index -1 adds a new task (starting with `initial`); otherwise edits that task's text.
 void MossPlannerActivity::openEditor(const int index, std::string initial) {
   const bool adding = index < 0;
+  if (adding && tasks.size() >= MossTaskStore::MAX_TASKS) return;  // the file keeps no more
   if (!adding) initial = tasks[index].text;
   auto editor = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, adding ? "New task" : "Edit task",
                                                          std::move(initial), MossTaskStore::MAX_TEXT, InputType::Text);
@@ -455,25 +515,26 @@ void MossPlannerActivity::openEditor(const int index, std::string initial) {
     return;
   }
   startActivityForResult(std::move(editor), [this, index, adding](const ActivityResult& result) {
+    slabRenders = 0;
     if (result.isCancelled) return;
     const auto& text = std::get<KeyboardResult>(result.data).text;
     if (text.empty()) return;
     if (adding) {
-      tasks.push_back(MossTask{text, false, 0});
-      rebuildRows();
-      nav.selected = listCount() - 1;  // stay on "+ Add task" for quick entry
+      // Stay on "+ Add task" for quick entry, unless only fingers would see it marked.
+      changeTasks([&] { tasks.push_back(MossTask{text, false, 0}); },
+                  [&] { return slabLook && !bleturner::status().connected ? 0 : selectableCount() - 1; });
     } else if (index < static_cast<int>(tasks.size())) {
-      tasks[index].text = text;
+      changeTasks([&] { tasks[index].text = text; });
     }
-    persistAndRefresh();
   });
 }
 
 #if FREEINK_CAP_TOUCH
-void MossPlannerActivity::swipeDelete(const int index) {
-  if (!canSwipeDelete(index)) return;
+void MossPlannerActivity::swipeDelete(const int listRow) {
+  if (!canSwipeDelete(listRow)) return;
   closeSwipeDelete();
-  nav.selected = index;
+  const int index = rowOfListRow(listRow);
+  nav.selected = slabLook ? 0 : index;
   deleteTask(taskAt(index));
 }
 #endif
@@ -482,6 +543,8 @@ void MossPlannerActivity::onBackButton() { activityManager.goHome(); }
 
 void MossPlannerActivity::render(RenderLock&& lock) {
   if (taskMenu.processRender(renderer, mappedInput)) return;
+  // The black slab ghosts after many fast refreshes, so clean first and every ten renders.
+  if (slabLook && slabRenders++ % 10 == 0) renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
   UiListActivity::render(std::move(lock));
 }
 
@@ -490,7 +553,116 @@ int16_t MossPlannerActivity::keyHeight() const { return mappedInput.hasTouch() ?
 
 int16_t MossPlannerActivity::buttonHeight() const { return UITheme::shortScreen() ? 52 : 56; }
 
+#if FREEINK_CAP_TOUCH
+namespace {
+fui::Rect toUi(const MossSlab::Rect& r) {
+  return {static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.w), static_cast<int16_t>(r.h)};
+}
+}  // namespace
+
+// Touch areas and the list viewport. drawSlab() draws them.
+void MossPlannerActivity::buildSlab(UiScreen& screen) {
+  const auto layout = MossSlab::todayLayout(renderer);
+  if (slabRows > 0) {
+    fui::Rect task = toUi(layout.slab);
+    task.height = static_cast<int16_t>(layout.button.y - layout.slab.y);
+    screen.frame().hit(task, ACTION_PANEL, PANEL_SLAB, fui::InputLongPress);
+  }
+  screen.frame().hit(toUi(layout.button), ACTION_PANEL, PANEL_SLAB_BUTTON, fui::InputTouch);
+  for (int i = 0; i < PANEL_BUTTONS; ++i) {
+    screen.frame().hit(toUi(layout.iconCell(i, PANEL_BUTTONS)), ACTION_PANEL, PANEL_ICONS[i].which, fui::InputTouch);
+  }
+
+  screen.setContentMarginFromScreen(fui::Insets{
+      static_cast<int16_t>(layout.list.y), static_cast<int16_t>(renderer.getScreenWidth() - layout.list.right()),
+      static_cast<int16_t>(renderer.getScreenHeight() - layout.list.bottom()), static_cast<int16_t>(layout.list.x)});
+  fui::ListProps props;
+  props.items = rowItems.data();
+  props.count = static_cast<uint16_t>(rowItems.size());
+  props.action = ACTION_ROW;
+  props.inputMask = fui::InputTouch | fui::InputLongPress;
+  props.rowHeight = MossSlab::ROW_H;
+  props.rowGap = 0;
+  props.rowPaddingY = 0;
+  props.rowInset = 0;
+  props.rowStyles = fui::plainStyles();
+  syncListViewport(screen, props, slabRows);
+  revealRow = -1;
+  configureSwipeDelete(screen, props);
+  if (props.reveal) {
+    revealRow = props.reveal->index;
+    revealWidth = props.reveal->width;
+  }
+  screen.list(props);
+}
+
+void MossPlannerActivity::drawSlab() {
+  const auto layout = MossSlab::todayLayout(renderer);
+  if (const int now = taskAt(0); slabRows > 0 && now >= 0) {
+    const auto& task = tasks[now];
+    char count[16] = "";
+    if (task.top > 0) snprintf(count, sizeof(count), "%d OF %d", task.top, topCount);
+    MossSlab::drawSlab(renderer, layout, "NOW", count, task.text.c_str(), "Done");
+  } else {
+    MossSlab::drawSlab(renderer, layout, "NOW", "", tasks.empty() ? "What comes first?" : "All done",
+                       tasks.size() < MossTaskStore::MAX_TASKS ? "Add task" : nullptr);
+  }
+
+  const bool keyboard = bleturner::status().connected;
+  const int last = std::min(listCount(), nav.top + layout.list.h / MossSlab::ROW_H);
+  for (int i = nav.top; i < last; ++i) {
+    const int index = rowOfListRow(i);
+    const int t = taskAt(index);
+    MossSlab::Row row;
+    // With nothing in the slab the selection rests on the first row, which only a keyboard needs to see.
+    row.selected = nav.selected == index && (slabRows > 0 || index > 0 || keyboard);
+    if (t < 0) {
+      row.text = "Add task";
+      row.add = true;
+    } else {
+      row.text = tasks[t].text.c_str();
+      row.number = tasks[t].top;
+      row.done = tasks[t].done;
+    }
+    const int above = i > nav.top ? taskAt(index - 1) : -1;
+    row.ruleAbove = above >= 0 && tasks[above].top > 0 && row.number == 0;
+    row.cutRight = i == revealRow ? revealWidth : 0;
+    MossSlab::drawRow(renderer, layout, i - nav.top, row);
+  }
+
+  MossSlab::drawFrame(renderer, layout, PANEL_BUTTONS);
+  for (int i = 0; i < PANEL_BUTTONS; ++i) {
+    const auto cell = layout.iconCell(i, PANEL_BUTTONS);
+    const auto& icon = PANEL_ICONS[i].icon;
+    mossDrawIcon(renderer, icon, cell.x + (cell.w - icon.w) / 2, cell.y + (cell.h - icon.h) / 2);
+  }
+  MossSlab::drawStats(renderer, layout.stats,
+                      {focusStats.level, focusStats.xpInLevel, focusStats.xpForLevel, routineDone, routineSteps});
+}
+#endif
+
+void MossPlannerActivity::drawChrome() {
+#if FREEINK_CAP_TOUCH
+  if (slabLook) {
+    char done[24] = "";
+    const auto count = std::count_if(tasks.begin(), tasks.end(), [](const MossTask& t) { return t.done; });
+    if (!tasks.empty()) {
+      snprintf(done, sizeof(done), "%d OF %d", static_cast<int>(count), static_cast<int>(tasks.size()));
+    }
+    MossSlab::drawBar(renderer, "TODAY", done);
+    return;
+  }
+#endif
+  UiListActivity::drawChrome();
+}
+
 void MossPlannerActivity::buildScreen(UiScreen& screen) {
+#if FREEINK_CAP_TOUCH
+  if (slabLook) {
+    buildSlab(screen);
+    return;
+  }
+#endif
   const int16_t buttonH = buttonHeight();
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
@@ -533,6 +705,12 @@ void MossPlannerActivity::buildScreen(UiScreen& screen) {
 }
 
 void MossPlannerActivity::drawFooter() {
+#if FREEINK_CAP_TOUCH
+  if (slabLook) {
+    drawSlab();
+    return;
+  }
+#endif
   UiListActivity::drawFooter();
   if (panel.empty()) return;
   renderer.fillRect(panel.x - PANEL_GAP / 2, panel.y, 1, panel.height);
@@ -577,7 +755,7 @@ void MossPlannerActivity::drawFooter() {
     const int x = left + static_cast<int>(i % 2) * cellW;
     const int rowY = y + static_cast<int>(i / 2) * rowH;
     if (rowY + rowH > panel.y + panel.height) return;
-    drawPanelIcon(stats[i].icon, x, rowY + (textH - STAT_ICON) / 2);
+    mossDrawIcon(renderer, stats[i].icon, x, rowY + (textH - STAT_ICON) / 2);
     renderer.drawText(UI_12_FONT_ID, x + STAT_ICON + 6, rowY, stats[i].text, true, EpdFontFamily::BOLD);
   }
   y += 2 * rowH;
@@ -588,14 +766,4 @@ void MossPlannerActivity::drawFooter() {
   renderer.drawRect(left, y, width, BAR_H);
   const int filled = (width - 4) * focusStats.xpInLevel / std::max(1, focusStats.xpForLevel);
   renderer.fillRect(left + 2, y + 2, filled, BAR_H - 4);
-}
-
-// Draws a 1-bpp Moss icon (bit 0 = ink) at its native size.
-void MossPlannerActivity::drawPanelIcon(const freeink::Icon& icon, const int x, const int y) const {
-  const int rowBytes = (icon.w + 7) / 8;
-  for (int row = 0; row < icon.h; ++row) {
-    for (int col = 0; col < icon.w; ++col) {
-      if (((icon.bits[row * rowBytes + (col >> 3)] >> (7 - (col & 7))) & 1) == 0) renderer.drawPixel(x + col, y + row);
-    }
-  }
 }

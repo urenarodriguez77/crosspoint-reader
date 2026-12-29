@@ -141,7 +141,7 @@ bool UiListActivity::handleButtons() {
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     const int selected = activeNav().selected;
-    if (selected >= 0 && selected < listCount()) activateIndex(selected);
+    if (selected >= 0 && selected < selectableCount()) activateIndex(selected);
     return true;
   }
   return false;
@@ -191,9 +191,9 @@ void UiListActivity::loop() {
 
 void UiListActivity::navigateButtons() {
   buttonNavigator.onNextPress(
-      [this] { moveSelectionTo(ButtonNavigator::nextIndex(activeNav().selected, listCount())); });
+      [this] { moveSelectionTo(ButtonNavigator::nextIndex(activeNav().selected, selectableCount())); });
   buttonNavigator.onPreviousPress(
-      [this] { moveSelectionTo(ButtonNavigator::previousIndex(activeNav().selected, listCount())); });
+      [this] { moveSelectionTo(ButtonNavigator::previousIndex(activeNav().selected, selectableCount())); });
   // Page by the rows the last build actually drew (pageRows), not the
   // fixed-height visibleRows estimate: with wrapped labels the estimate
   // overshoots and rows between pages would never be shown. The measurement
@@ -201,11 +201,11 @@ void UiListActivity::navigateButtons() {
   // feedback corrects the viewport.
   buttonNavigator.onNextContinuous([this] {
     const auto& n = activeNav();
-    moveSelectionTo(ButtonNavigator::nextPageIndex(n.selected, listCount(), n.inputPageRows()));
+    moveSelectionTo(ButtonNavigator::nextPageIndex(n.selected, selectableCount(), n.inputPageRows()));
   });
   buttonNavigator.onPreviousContinuous([this] {
     const auto& n = activeNav();
-    moveSelectionTo(ButtonNavigator::previousPageIndex(n.selected, listCount(), n.inputPageRows()));
+    moveSelectionTo(ButtonNavigator::previousPageIndex(n.selected, selectableCount(), n.inputPageRows()));
   });
 }
 

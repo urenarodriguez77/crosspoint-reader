@@ -328,6 +328,17 @@ void GfxRenderer::relinkGlyphFallbacks() {
 }
 
 int GfxRenderer::resolveTextFontId(const int fontId, const char* text, const EpdFontFamily::Style style) const {
+  if (!scriptFallbackMap_.empty() && text != nullptr) {
+    const auto script = scriptFallbackMap_.find(fontId);
+    const auto face = script != scriptFallbackMap_.end() ? fontMap.find(fontId) : fontMap.end();
+    if (face != fontMap.end()) {
+      const auto* cursor = reinterpret_cast<const uint8_t*>(text);
+      while (const uint32_t cp = utf8NextCodepoint(&cursor)) {
+        if (cp >= 0x80 && !face->second.hasCodepoint(cp, style)) return resolveTextFontId(script->second, text, style);
+      }
+      return fontId;
+    }
+  }
   if (fallbackFontMap_.empty() || text == nullptr || *text == '\0') {
     return fontId;
   }
@@ -373,7 +384,9 @@ void GfxRenderer::prewarmFallbackText(const int fontId, const TextGetter getter,
     for (uint32_t i = 0; i < textCount && fallbackFontId == fontId; i++) {
       const char* text = getter(ctx, i);
       if (!text || !*text) continue;
-      fallbackFontId = resolveTextFontId(fontId, text, style);
+      const int resolved = resolveTextFontId(fontId, text, style);
+      // A display face can also hand a string to a built-in font, which needs no prewarm.
+      if (sdCardFonts_.find(resolved) != sdCardFonts_.end()) fallbackFontId = resolved;
     }
     if (fallbackFontId == fontId) return;
   }
